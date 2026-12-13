@@ -1,0 +1,1133 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Second Screen</title>
+<link rel="icon" href="/secondscreen.ico" sizes="any">
+<style>
+:root{
+  --win:#1A1A1D;
+  --toolbar:#222226;
+  --sidebar:#202024;
+  --well:#141416;
+  --card:#242428;
+  --ctrl:#303036;
+  --ctrl-h:#3B3B42;
+  --seg-track:rgba(0,0,0,.34);
+  --seg-thumb:#3A3A40;
+  --border:rgba(255,255,255,.09);
+  --border-s:rgba(255,255,255,.15);
+  --hair:rgba(255,255,255,.07);
+  --t1:#F5F5F7;
+  --t2:#98989F;
+  --accent:#0A84FF;
+  --accent-h:#2492FF;
+  --accent-bg:rgba(10,132,255,.16);
+  --green:#30D158;
+  --amber:#FF9F0A;
+  --amber-bg:rgba(255,159,10,.12);
+  --amber-bd:rgba(255,159,10,.30);
+  --amber-t:#FFD07A;
+  --red:#FF453A;
+  --bezel:#2C2C30;
+  --bezel-bd:rgba(255,255,255,.22);
+  --bezel-bar:#F5F5F7;
+  --bezel-t:#F5F5F7;
+  --bezel-s:#A1A1A6;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.28);
+  --shadow-bezel:0 4px 12px rgba(0,0,0,.36);
+  --ease:cubic-bezier(.2,0,0,1);
+}
+[data-theme="light"]{
+  --win:#F5F5F7;
+  --toolbar:#ECECEF;
+  --sidebar:#E9E9EE;
+  --well:#E6E6EC;
+  --card:#FFFFFF;
+  --ctrl:#E5E5EA;
+  --ctrl-h:#DCDCE1;
+  --seg-track:rgba(0,0,0,.065);
+  --seg-thumb:#FFFFFF;
+  --border:rgba(0,0,0,.09);
+  --border-s:rgba(0,0,0,.15);
+  --hair:rgba(0,0,0,.065);
+  --t1:#1D1D1F;
+  --t2:#6E6E73;
+  --accent:#007AFF;
+  --accent-h:#0066D6;
+  --accent-bg:rgba(0,122,255,.12);
+  --green:#28CD41;
+  --amber:#D97706;
+  --amber-bg:rgba(245,158,11,.10);
+  --amber-bd:rgba(217,119,6,.28);
+  --amber-t:#92400E;
+  --red:#FF3B30;
+  --bezel:#FFFFFF;
+  --bezel-bd:rgba(0,0,0,.18);
+  --bezel-bar:#1D1D1F;
+  --bezel-t:#1D1D1F;
+  --bezel-s:#6E6E73;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.08);
+  --shadow-bezel:0 3px 10px rgba(0,0,0,.10);
+}
+*{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-font-smoothing:antialiased}
+html,body{
+  height:100%;overflow:hidden;background:var(--win);color:var(--t1);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI",sans-serif;
+  font-size:13px;line-height:1.35;
+}
+button{font:inherit;color:inherit}
+button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+.shell{display:flex;flex-direction:column;height:100%;min-width:0}
+
+/* Clean 44px Toolbar — No duplicate app title, single Add Display action */
+.toolbar{
+  height:44px;flex-shrink:0;padding:0 12px;
+  display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;
+  background:var(--toolbar);border-bottom:1px solid var(--border);
+}
+.tb-left{display:flex;align-items:center;min-width:0}
+.net-pill{
+  display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 9px;
+  border-radius:6px;border:1px solid var(--hair);background:transparent;cursor:pointer;
+  color:var(--t2);font-size:11.5px;max-width:100%;transition:background .12s var(--ease),color .12s;
+}
+.net-pill:hover{background:rgba(128,128,136,.12);color:var(--t1)}
+.st-dot{width:7px;height:7px;border-radius:50%;background:var(--green);flex-shrink:0}
+.st-dot.warn{background:var(--amber)}
+.net-ip{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tb-center{display:flex;justify-content:center}
+.tb-right{display:flex;align-items:center;justify-content:flex-end;gap:6px}
+
+/* Controls */
+.seg{
+  display:inline-grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);
+  background:var(--seg-track);border:1px solid var(--hair);border-radius:7px;padding:2px;gap:1px;
+}
+.seg button{
+  border:none;background:transparent;color:var(--t2);font-size:12px;font-weight:500;
+  padding:3.5px 10px;border-radius:5px;cursor:pointer;white-space:nowrap;
+  transition:background .12s var(--ease),color .12s;
+}
+.seg button:hover{color:var(--t1)}
+.seg button.on{background:var(--seg-thumb);color:var(--t1);box-shadow:var(--shadow-sm)}
+.seg.sm button{font-size:11.5px;padding:3px 9px}
+.seg.xs button{font-size:11px;padding:3px 6px}
+
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  height:28px;padding:0 10px;border-radius:6px;border:1px solid var(--border-s);
+  background:var(--ctrl);color:var(--t1);font-size:12px;font-weight:500;
+  cursor:pointer;white-space:nowrap;transition:background .12s var(--ease),opacity .12s;
+}
+.btn:hover{background:var(--ctrl-h)}
+.btn:active{opacity:.85}
+.btn:disabled{opacity:.4;pointer-events:none}
+.btn.pri{background:var(--accent);border-color:transparent;color:#FFFFFF}
+.btn.pri:hover{background:var(--accent-h)}
+.btn.ic{width:28px;padding:0}
+.btn.sm{height:24px;padding:0 9px;font-size:11.5px}
+.btn.danger{background:transparent;border-color:var(--border-s);color:var(--red)}
+.btn.danger:hover{background:rgba(255,69,58,.12);border-color:rgba(255,69,58,.30)}
+
+/* Split Layout */
+.split{flex:1;min-height:0;display:grid;grid-template-columns:210px minmax(0,1fr)}
+
+/* Compact Source-List Sidebar — Zero Duplicate Buttons, Zero Clipping */
+.sidebar{
+  background:var(--sidebar);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;min-height:0;overflow:hidden;
+}
+.sb-scroll{flex:1;min-height:0;overflow-y:auto;padding:10px 9px;display:flex;flex-direction:column;gap:14px}
+.sb-sec-title{
+  font-size:10.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;
+  color:var(--t2);padding:0 7px 4px;
+}
+.disp-list{display:flex;flex-direction:column;gap:2px}
+.disp-item{
+  width:100%;display:flex;align-items:center;gap:8px;padding:6px 7px;
+  border:none;border-radius:7px;background:transparent;text-align:left;cursor:pointer;
+  transition:background .12s var(--ease);
+}
+.disp-item:hover{background:rgba(128,128,136,.12)}
+.disp-item.sel{background:var(--accent-bg)}
+.disp-item.sel .di-name,.disp-item.sel .di-ico{color:var(--accent)}
+.di-ico{width:17px;height:17px;display:flex;align-items:center;justify-content:center;color:var(--t2);flex-shrink:0}
+.di-meta{min-width:0;flex:1}
+.di-name{font-size:12.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.di-sub{font-size:11px;color:var(--t2);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.di-dot{width:6px;height:6px;border-radius:50%;background:var(--green);flex-shrink:0}
+
+.pref-list{display:flex;flex-direction:column;gap:8px;padding:0 7px}
+.pref-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px}
+.pref-lbl{font-size:12px;font-weight:500;color:var(--t1)}
+.pref-sub{font-size:10.5px;color:var(--t2)}
+.pref-block{display:flex;flex-direction:column;gap:5px}
+
+.sw{
+  position:relative;width:30px;height:17px;border-radius:999px;border:none;flex-shrink:0;
+  background:rgba(120,120,128,.38);cursor:pointer;transition:background .16s var(--ease);
+}
+.sw::after{
+  content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;
+  background:#FFFFFF;box-shadow:0 1px 2px rgba(0,0,0,.32);transition:transform .16s var(--ease);
+}
+.sw.on{background:var(--accent)}
+.sw.on::after{transform:translateX(13px)}
+
+.sb-foot{border-top:1px solid var(--border);padding:8px 9px;flex-shrink:0}
+.quit-btn{
+  width:100%;height:28px;border-radius:6px;border:1px solid var(--border);
+  background:transparent;color:var(--t2);font-size:12px;font-weight:500;cursor:pointer;
+  transition:background .12s,color .12s,border-color .12s;
+}
+.quit-btn:hover{background:rgba(255,69,58,.12);color:var(--red);border-color:rgba(255,69,58,.28)}
+
+/* Main Workspace */
+.main{
+  min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;padding:10px 16px 12px;
+  display:flex;flex-direction:column;gap:10px;
+}
+
+.alert{
+  display:none;align-items:center;justify-content:space-between;gap:12px;
+  padding:7px 12px;border-radius:9px;background:var(--amber-bg);
+  border:1px solid var(--amber-bd);color:var(--amber-t);font-size:12px;
+}
+.alert.show{display:flex}
+.alert-body{display:flex;align-items:center;gap:8px;min-width:0}
+.alert-body svg{flex-shrink:0;color:var(--amber)}
+
+.pair-banner{display:none;flex-direction:column;gap:8px}
+.pair-banner.show{display:flex}
+.pair-card{
+  background:var(--card);border:1.5px solid var(--accent);border-radius:10px;
+  padding:9px 13px;display:flex;align-items:center;justify-content:space-between;gap:12px;
+}
+.pair-left{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+.pair-ico{width:18px;height:18px;flex-shrink:0;color:var(--accent);display:flex;align-items:center;justify-content:center}
+.pair-title{font-size:12.5px;font-weight:600}
+.pair-sub{font-size:11.5px;color:var(--t2);margin-top:1px}
+.pair-right{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.pair-code{
+  font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:16px;font-weight:600;
+  letter-spacing:.18em;padding:3px 9px 3px 11px;border-radius:6px;
+  background:var(--ctrl);border:1px solid var(--border-s);font-variant-numeric:tabular-nums;
+}
+
+/* Arrangement Well */
+.well-wrap{display:flex;flex-direction:column;gap:5px}
+.sec-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sec-title{font-size:11.5px;font-weight:600;color:var(--t2)}
+.sec-hint{font-size:11px;color:var(--t2)}
+.well{
+  position:relative;height:196px;border-radius:11px;overflow:hidden;
+  background:var(--well);border:1px solid var(--border);
+}
+
+.mon{
+  position:absolute;border-radius:8px;background:var(--bezel);
+  border:1.5px solid var(--bezel-bd);box-shadow:var(--shadow-bezel);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:13px 4px 5px;overflow:hidden;transition:border-color .14s,box-shadow .14s;
+}
+.mon.ext{cursor:grab}
+.mon.dragging{cursor:grabbing;z-index:20;opacity:.92}
+.mon.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent),var(--shadow-bezel)}
+.mon-menubar{position:absolute;top:0;left:0;right:0;height:5px;background:var(--bezel-bar);opacity:.9}
+.mon-num{position:absolute;top:8px;left:7px;font-size:10px;font-weight:600;color:var(--bezel-s);line-height:1}
+.mon.ext .mon-num{top:6px}
+.mon-name{font-size:11px;font-weight:600;color:var(--bezel-t);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mon-res{font-size:10px;color:var(--bezel-s);margin-top:2px;font-variant-numeric:tabular-nums}
+
+/* Clean Zero-State Inside Arrangement Well */
+.zero-grid{
+  height:100%;display:grid;grid-template-columns:190px minmax(0,1fr);
+  align-items:center;gap:16px;padding:12px 16px;
+}
+.zero-pc{
+  position:relative;width:168px;height:102px;margin:0 auto;border-radius:8px;
+  background:var(--bezel);border:1.5px solid var(--bezel-bd);box-shadow:var(--shadow-bezel);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;padding:10px 8px 4px;
+}
+.zero-qr-panel{
+  display:flex;align-items:center;gap:14px;padding:10px 14px;border-radius:10px;
+  background:var(--card);border:1px solid var(--border);min-width:0;
+}
+.qr-frame{
+  width:128px;height:128px;flex-shrink:0;background:#FFFFFF;border-radius:8px;
+  padding:4px;border:1px solid rgba(0,0,0,.08);display:flex;align-items:center;justify-content:center;
+}
+.qr-frame svg{width:100%;height:100%;display:block}
+.zq-body{min-width:0;flex:1}
+.zq-title{font-size:14px;font-weight:600;letter-spacing:-.01em}
+.zq-sub{font-size:12px;color:var(--t2);margin-top:2px}
+.zq-pin-row{display:flex;align-items:center;gap:8px;margin-top:9px}
+.pin-chip{
+  font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:16px;font-weight:600;
+  letter-spacing:.22em;padding:3px 8px 3px 10px;border-radius:6px;
+  background:var(--ctrl);border:1px solid var(--border-s);font-variant-numeric:tabular-nums;
+}
+.zq-url{
+  display:inline-block;margin-top:7px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
+  font-size:11.5px;color:var(--accent);cursor:pointer;text-decoration:none;
+  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.zq-url:hover{text-decoration:underline}
+
+/* Inspector Card */
+.card{background:var(--card);border:1px solid var(--border);border-radius:11px;overflow:hidden}
+.card-head{
+  padding:8px 14px;border-bottom:1px solid var(--hair);
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+}
+.ch-left{display:flex;align-items:center;gap:9px;min-width:0}
+.ch-title{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch-sub{font-size:11.5px;color:var(--t2);font-variant-numeric:tabular-nums}
+.badge{
+  font-size:11px;font-weight:500;padding:2px 7px;border-radius:5px;
+  background:var(--ctrl);color:var(--t2);border:1px solid var(--border);white-space:nowrap;font-variant-numeric:tabular-nums;
+}
+.badge.usb{color:var(--green)}
+.row{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:6px 14px;min-height:36px;position:relative;
+}
+.row+.row::before{content:"";position:absolute;top:0;left:14px;right:14px;height:1px;background:var(--hair)}
+.row-lbl{font-size:12.5px;font-weight:500}
+.row-val{font-size:12px;color:var(--t2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.row-link{
+  border:none;background:transparent;padding:0;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
+  font-size:11.5px;color:var(--accent);cursor:pointer;font-variant-numeric:tabular-nums;
+}
+.row-link:hover{text-decoration:underline}
+.row-acts{display:flex;align-items:center;gap:6px;flex-shrink:0}
+
+/* Diagnostics */
+.diag-toggle{
+  width:100%;border:none;background:transparent;cursor:pointer;text-align:left;
+  display:flex;align-items:center;justify-content:space-between;padding:6.5px 14px;position:relative;
+}
+.diag-toggle::before{content:"";position:absolute;top:0;left:14px;right:14px;height:1px;background:var(--hair)}
+.diag-toggle:hover{background:rgba(128,128,136,.06)}
+.chev{transition:transform .16s var(--ease);color:var(--t2)}
+.diag-open .chev{transform:rotate(90deg)}
+.diag-grid{display:none;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:0 14px 8px}
+.diag-open .diag-grid{display:grid}
+.dg-cell{background:var(--well);border:1px solid var(--hair);border-radius:7px;padding:4.5px 8px}
+.dg-k{font-size:10px;color:var(--t2)}
+.dg-v{font-size:11.5px;font-weight:600;margin-top:1px;font-variant-numeric:tabular-nums;word-break:break-word}
+
+/* Add Display Modal Sheet */
+.modal{
+  position:fixed;inset:0;background:rgba(0,0,0,.48);
+  display:flex;align-items:center;justify-content:center;z-index:60;
+  opacity:0;pointer-events:none;transition:opacity .16s var(--ease);
+}
+.modal.open{opacity:1;pointer-events:auto}
+.sheet{
+  width:456px;max-width:calc(100% - 32px);background:var(--card);
+  border:1px solid var(--border-s);border-radius:14px;padding:18px 20px;
+  box-shadow:0 24px 60px rgba(0,0,0,.45);transform:translateY(8px);transition:transform .16s var(--ease);
+}
+.modal.open .sheet{transform:none}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sheet-title{font-size:15px;font-weight:600}
+.qr-sheet-body{display:flex;align-items:center;gap:18px;margin:14px 0}
+.qr-lg{
+  width:160px;height:160px;flex-shrink:0;background:#FFFFFF;border-radius:10px;
+  padding:5px;border:1px solid rgba(0,0,0,.08);display:flex;align-items:center;justify-content:center;
+}
+.qr-lg svg{width:100%;height:100%;display:block}
+.pin-lbl{font-size:10.5px;font-weight:600;color:var(--t2);text-transform:uppercase;letter-spacing:.06em}
+.pin-lg{
+  font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:28px;font-weight:600;
+  letter-spacing:.22em;margin:3px 0 8px;font-variant-numeric:tabular-nums;
+}
+.kv-list{border-top:1px solid var(--hair)}
+.kv{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--hair);font-size:12px}
+.kv:last-child{border-bottom:none}
+.kv-k{color:var(--t2);flex-shrink:0}
+.kv-v{font-size:11.5px;color:var(--t2);text-align:right;font-variant-numeric:tabular-nums}
+.kv-v.link{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--accent);cursor:pointer}
+.kv-v.link:hover{text-decoration:underline}
+
+.toast{
+  position:fixed;bottom:14px;left:50%;transform:translateX(-50%) translateY(10px);
+  background:#2C2C2E;color:#F5F5F7;border:1px solid rgba(255,255,255,.14);
+  padding:6px 13px;border-radius:8px;font-size:12px;font-weight:500;
+  box-shadow:0 8px 24px rgba(0,0,0,.35);opacity:0;pointer-events:none;
+  transition:opacity .16s,transform .16s var(--ease);z-index:100;
+}
+[data-theme="light"] .toast{background:#1D1D1F;color:#FFFFFF}
+.toast.show{opacity:1;transform:translateX(-50%)}
+
+@media (max-width:860px){
+  .zero-grid{grid-template-columns:156px minmax(0,1fr);gap:12px;padding:10px 12px}
+  .zero-pc{width:146px;height:94px}
+  .qr-frame{width:116px;height:116px}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="toolbar">
+    <div class="tb-left">
+      <button class="net-pill" id="netRow" title="Copy Wi-Fi address">
+        <span class="st-dot" id="netDot"></span>
+        <span class="net-ip" id="netIp">Starting…</span>
+      </button>
+    </div>
+    <div class="tb-center">
+      <div class="seg" id="topoSeg" role="tablist" aria-label="Display Topology">
+        <button class="on" data-t="extend" role="tab" aria-selected="true">Extend</button>
+        <button data-t="clone" role="tab" aria-selected="false">Mirror</button>
+        <button data-t="external" role="tab" aria-selected="false">External Only</button>
+      </div>
+    </div>
+    <div class="tb-right">
+      <button class="btn" id="bIdentify" title="Identify displays (Ctrl+Alt+I)">Identify</button>
+      <button class="btn ic" id="bTheme" title="Switch to Light" aria-label="Switch to Light">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+      </button>
+      <button class="btn pri" id="bAdd">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        Add Display
+      </button>
+    </div>
+  </header>
+
+  <div class="split">
+    <aside class="sidebar">
+      <div class="sb-scroll">
+        <div>
+          <div class="sb-sec-title">Displays</div>
+          <div class="disp-list" id="dispList"></div>
+        </div>
+
+        <div>
+          <div class="sb-sec-title">Preferences</div>
+          <div class="pref-list">
+            <div class="pref-block">
+              <div class="pref-lbl">Sound Output</div>
+              <div class="seg xs" id="aSeg" role="radiogroup" aria-label="Sound Output">
+                <button class="on" data-a="laptop">PC</button>
+                <button data-a="screen">Screen</button>
+                <button data-a="both">Both</button>
+              </div>
+              <div class="pref-sub" id="aNote" style="display:none"></div>
+            </div>
+            <div class="pref-row">
+              <div class="pref-lbl">Window Follow</div>
+              <button class="sw on" id="swFollow" role="switch" aria-checked="true" aria-label="Window Follow"></button>
+            </div>
+            <div class="pref-row">
+              <div class="pref-lbl">Clipboard Sync</div>
+              <button class="sw on" id="swClip" role="switch" aria-checked="true" aria-label="Clipboard Sync"></button>
+            </div>
+            <div class="pref-row">
+              <div>
+                <div class="pref-lbl">Blank PC Screen</div>
+                <div class="pref-sub">Ctrl+Alt+B</div>
+              </div>
+              <button class="btn sm" id="bBlank">Blank</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sb-foot">
+        <button class="quit-btn" id="bQuit">Quit</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="alert" id="drvAlert" role="alert">
+        <div class="alert-body">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+          <span>Virtual display driver required. Install once to extend displays.</span>
+        </div>
+        <button class="btn sm pri" id="bInstallDrv">Install Driver</button>
+      </div>
+
+      <div class="alert" id="fwAlert" role="alert">
+        <div class="alert-body">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4M12 16h.01"/></svg>
+          <span id="fwText">Windows Firewall is blocking devices on your network from connecting.</span>
+        </div>
+        <button class="btn sm pri" id="bFixFw">Allow Access</button>
+      </div>
+
+      <section class="pair-banner" id="pairBanner" aria-live="polite"></section>
+
+      <section class="well-wrap">
+        <div class="sec-head">
+          <span class="sec-title">Arrangement</span>
+          <span class="sec-hint" id="arrHint">Up to 3 extended displays</span>
+        </div>
+        <div class="well" id="well"></div>
+      </section>
+
+      <section class="card" id="inspector"></section>
+    </main>
+  </div>
+</div>
+
+<!-- Add Display Sheet -->
+<div class="modal" id="qrModal" role="dialog" aria-modal="true" aria-labelledby="qrSheetTitle">
+  <div class="sheet">
+    <div class="sheet-head">
+      <div class="sheet-title" id="qrSheetTitle">Add Display</div>
+      <button class="btn sm" id="bCloseQr">Done</button>
+    </div>
+    <div class="qr-sheet-body">
+      <div class="qr-lg" id="qrSheetBox"></div>
+      <div style="min-width:0;flex:1">
+        <div class="pin-lbl">Room Code</div>
+        <div class="pin-lg" id="pinSheetVal">----</div>
+        <div style="display:flex;gap:6px">
+          <button class="btn sm" id="bRotPin">New Code</button>
+          <button class="btn sm" id="bPinMode">Code Required</button>
+        </div>
+      </div>
+    </div>
+    <div class="kv-list">
+      <div class="kv"><span class="kv-k">Wi-Fi</span><span class="kv-v link" id="kUrl" tabindex="0">—</span></div>
+      <div class="kv"><span class="kv-k">USB</span><span class="kv-v" id="kUsb">Standby</span></div>
+      <div class="kv"><span class="kv-k">Smart TV</span><span class="kv-v">Open Wi-Fi address and select Request Access</span></div>
+      <div class="kv"><span class="kv-k">Firewall</span><span class="kv-v" id="kFw">Ready</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const $=id=>document.getElementById(id), qa=s=>document.querySelectorAll(s);
+
+let hostToken='';
+(function initToken(){
+  try{
+    if(location.hash){
+      const t=new URLSearchParams(location.hash.slice(1)).get('ht');
+      if(t){hostToken=t;sessionStorage.setItem('ss_ht',t);history.replaceState(null,'',location.pathname+location.search);}
+    }
+    if(!hostToken)hostToken=sessionStorage.getItem('ss_ht')||'';
+  }catch(_){}
+})();
+
+function api(path,body){
+  const hdrs={};
+  if(hostToken)hdrs['X-Host-Token']=hostToken;
+  if(body!==undefined){
+    hdrs['Content-Type']='application/json';
+    return fetch(path,{method:'POST',headers:hdrs,body:JSON.stringify(body)}).then(r=>r.json());
+  }
+  return fetch(path,{method:'GET',headers:hdrs}).then(r=>r.json());
+}
+
+function escHtml(s){
+  return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+let state=null, selectedKey='primary', diagOpen=false, toastTimer=0, ctrlWsOpen=false, pollTimer=0;
+let lastQrUrl='', lastQrSvg='', lastPairsSig='', lastZeroSig='', lastSidebarSig='', lastInspSig='';
+
+function toast(msg){
+  if(!msg)return;
+  const el=$('toast');
+  el.textContent=msg;el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el.classList.remove('show'),2200);
+}
+
+/* ISO/IEC 18004 QR Encoder (Byte Mode, V2-M..V6-M, exact RS interleaving + 8-mask penalty scoring) */
+const QR=(()=>{
+  const EXP=new Uint8Array(512), LOG=new Uint8Array(256);
+  for(let i=0,x=1;i<255;i++){EXP[i]=x;EXP[i+255]=x;LOG[x]=i;x<<=1;if(x&256)x^=285;}
+  const mul=(a,b)=>(a&&b)?EXP[LOG[a]+LOG[b]]:0;
+  function polyMul(a,b){
+    const r=new Uint8Array(a.length+b.length-1);
+    for(let i=0;i<a.length;i++)for(let j=0;j<b.length;j++)r[i+j]^=mul(a[i],b[j]);
+    return r;
+  }
+  function rsGen(n){let g=new Uint8Array([1]);for(let i=0;i<n;i++)g=polyMul(g,new Uint8Array([1,EXP[i]]));return g;}
+  function rsRem(data,ecLen){
+    const g=rsGen(ecLen), r=new Uint8Array(ecLen);
+    for(let i=0;i<data.length;i++){
+      const f=data[i]^r[0];
+      for(let j=0;j<ecLen-1;j++)r[j]=r[j+1]^mul(g[j+1],f);
+      r[ecLen-1]=mul(g[ecLen],f);
+    }
+    return r;
+  }
+  const VERS=[[2,25,28,1,28,16,18],[3,29,44,1,44,26,22],[4,33,64,2,32,18,26],[5,37,86,2,43,24,30],[6,41,108,4,27,16,34]];
+  const FMT_M=[0x5412,0x5125,0x5E7C,0x5B4B,0x45F9,0x40CE,0x4F97,0x4AA0];
+  const MASK_FN=[
+    (r,c)=>((r+c)%2)===0,(r,c)=>(r%2)===0,(r,c)=>(c%3)===0,(r,c)=>((r+c)%3)===0,
+    (r,c)=>((Math.floor(r/2)+Math.floor(c/3))%2)===0,(r,c)=>(((r*c)%2)+((r*c)%3))===0,
+    (r,c)=>((((r*c)%2)+((r*c)%3))%2)===0,(r,c)=>((((r+c)%2)+((r*c)%3))%2)===0
+  ];
+  function drawFormat(m,sz,fmt){
+    for(let k=0;k<15;k++){
+      const v=((fmt>>k)&1)?1:0;
+      if(k<=5)m[k][8]=v;else if(k===6)m[7][8]=v;else if(k===7)m[8][8]=v;else if(k===8)m[8][7]=v;else m[8][14-k]=v;
+      if(k<=7)m[8][sz-1-k]=v;else m[sz-15+k][8]=v;
+    }
+  }
+  function penalty(m,sz){
+    let score=0;
+    for(let r=0;r<sz;r++){
+      let runC=m[r][0],runL=1;
+      for(let c=1;c<sz;c++){if(m[r][c]===runC)runL++;else{if(runL>=5)score+=3+(runL-5);runC=m[r][c];runL=1;}}
+      if(runL>=5)score+=3+(runL-5);
+    }
+    for(let c=0;c<sz;c++){
+      let runC=m[0][c],runL=1;
+      for(let r=1;r<sz;r++){if(m[r][c]===runC)runL++;else{if(runL>=5)score+=3+(runL-5);runC=m[r][c];runL=1;}}
+      if(runL>=5)score+=3+(runL-5);
+    }
+    for(let r=0;r<sz-1;r++)for(let c=0;c<sz-1;c++){const v=m[r][c];if(v===m[r][c+1]&&v===m[r+1][c]&&v===m[r+1][c+1])score+=3;}
+    const matchP=(a,i)=>(a[i]===1&&a[i+1]===0&&a[i+2]===1&&a[i+3]===1&&a[i+4]===1&&a[i+5]===0&&a[i+6]===1&&a[i+7]===0&&a[i+8]===0&&a[i+9]===0&&a[i+10]===0)||(a[i]===0&&a[i+1]===0&&a[i+2]===0&&a[i+3]===0&&a[i+4]===1&&a[i+5]===0&&a[i+6]===1&&a[i+7]===1&&a[i+8]===1&&a[i+9]===0&&a[i+10]===1);
+    const colBuf=new Uint8Array(sz);
+    for(let r=0;r<sz;r++)for(let c=0;c<=sz-11;c++)if(matchP(m[r],c))score+=40;
+    for(let c=0;c<sz;c++){for(let r=0;r<sz;r++)colBuf[r]=m[r][c];for(let r=0;r<=sz-11;r++)if(matchP(colBuf,r))score+=40;}
+    let dark=0;for(let r=0;r<sz;r++)for(let c=0;c<sz;c++)if(m[r][c])dark++;
+    return score+Math.floor(Math.abs(dark*20-sz*sz*10)/(sz*sz))*10;
+  }
+  function encodeMatrix(str){
+    const bytes=Array.from(new TextEncoder().encode(str));
+    const vc=VERS.find(v=>bytes.length<=v[2]-2)||VERS[VERS.length-1];
+    const [ver,sz,totalData,numBlocks,dPerB,ePerB,ax]=vc;
+    const bits=[];
+    const push=(val,n)=>{for(let i=n-1;i>=0;i--)bits.push((val>>i)&1);};
+    push(4,4);push(Math.min(bytes.length,totalData-2),8);
+    for(let i=0;i<Math.min(bytes.length,totalData-2);i++)push(bytes[i],8);
+    for(let i=0;i<4&&bits.length<totalData*8;i++)bits.push(0);
+    while(bits.length%8)bits.push(0);
+    const dc=new Uint8Array(totalData);
+    for(let i=0;i<bits.length;i+=8){let b=0;for(let j=0;j<8;j++)b=(b<<1)|bits[i+j];dc[i>>3]=b;}
+    for(let i=bits.length>>3,p=0;i<totalData;i++,p^=1)dc[i]=p?0x11:0xEC;
+    const dBlocks=[],eBlocks=[];
+    for(let b=0;b<numBlocks;b++){const sl=dc.slice(b*dPerB,(b+1)*dPerB);dBlocks.push(sl);eBlocks.push(rsRem(sl,ePerB));}
+    const cw=new Uint8Array(numBlocks*(dPerB+ePerB));let ci=0;
+    for(let j=0;j<dPerB;j++)for(let b=0;b<numBlocks;b++)cw[ci++]=dBlocks[b][j];
+    for(let j=0;j<ePerB;j++)for(let b=0;b<numBlocks;b++)cw[ci++]=eBlocks[b][j];
+    const base=Array.from({length:sz},()=>new Uint8Array(sz)), isFunc=Array.from({length:sz},()=>new Uint8Array(sz));
+    const setF=(r,c,v)=>{if(r>=0&&r<sz&&c>=0&&c<sz){base[r][c]=v?1:0;isFunc[r][c]=1;}};
+    const finder=(r0,c0)=>{for(let r=-1;r<=7;r++)for(let c=-1;c<=7;c++)setF(r0+r,c0+c,(r>=0&&r<=6&&c>=0&&c<=6)&&(r===0||r===6||c===0||c===6||(r>=2&&r<=4&&c>=2&&c<=4)));};
+    finder(0,0);finder(0,sz-7);finder(sz-7,0);
+    for(let i=8;i<sz-8;i++){setF(6,i,i%2===0);setF(i,6,i%2===0);}
+    for(let r=-2;r<=2;r++)for(let c=-2;c<=2;c++)setF(ax+r,ax+c,Math.abs(r)===2||Math.abs(c)===2||(r===0&&c===0));
+    setF(sz-8,8,true);
+    for(let k=0;k<15;k++){
+      if(k<=5)setF(k,8,0);else if(k===6)setF(7,8,0);else if(k===7)setF(8,8,0);else if(k===8)setF(8,7,0);else setF(8,14-k,0);
+      if(k<=7)setF(8,sz-1-k,0);else setF(sz-15+k,8,0);
+    }
+    let bi=0,up=-1;
+    for(let c=sz-1;c>0;c-=2){
+      if(c===6)c--;
+      for(let k=0;k<sz;k++){
+        const r=up<0?(sz-1-k):k;
+        for(let dx=0;dx<2;dx++){
+          const cc=c-dx;if(isFunc[r][cc])continue;
+          base[r][cc]=bi<cw.length*8?((cw[bi>>3]>>(7-(bi&7)))&1):0;bi++;
+        }
+      }
+      up=-up;
+    }
+    let bestMat=null,bestScore=Infinity;
+    for(let mask=0;mask<8;mask++){
+      const cand=Array.from({length:sz},(_,r)=>new Uint8Array(base[r])), fn=MASK_FN[mask];
+      for(let r=0;r<sz;r++)for(let c=0;c<sz;c++)if(!isFunc[r][c]&&fn(r,c))cand[r][c]^=1;
+      drawFormat(cand,sz,FMT_M[mask]);
+      const sc=penalty(cand,sz);if(sc<bestScore){bestScore=sc;bestMat=cand;}
+    }
+    return {ver,sz,m:bestMat};
+  }
+  function encode(str){
+    const {sz,m}=encodeMatrix(str);
+    let path='';
+    for(let r=0;r<sz;r++)for(let c=0;c<sz;c++)if(m[r][c])path+=`M${c},${r}h1v1h-1z`;
+    return `<svg viewBox="-4 -4 ${sz+8} ${sz+8}" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><rect x="-4" y="-4" width="${sz+8}" height="${sz+8}" fill="#FFFFFF"/><path d="${path}" fill="#000000"/></svg>`;
+  }
+  return {encode,encodeMatrix};
+})();
+
+function devIcon(form,isPrimary,size=15){
+  if(isPrimary)return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>`;
+  if(form==='tv')return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M7 20h10"/></svg>`;
+  if(form==='phone')return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 18h.01"/></svg>`;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M12 17h.01"/></svg>`;
+}
+
+const getLanUrl=d=>(d&&d.url)||(d&&d.lan_ip&&d.port?`http://${d.lan_ip}:${d.port}`:'');
+const getUsbUrl=d=>!d?'':(d.usb_url||(d.adb_usb&&d.port?`http://127.0.0.1:${d.port}/screen`:(d.usb_ip&&d.port?`http://${d.usb_ip}:${d.port}`:'')));
+const isUsbTransport=tr=>/^usb/i.test(tr||'');
+const transportLabel=tr=>isUsbTransport(tr)?'USB':'Wi-Fi';
+
+function getSelectedSlot(d){
+  if(!selectedKey.startsWith('slot:'))return null;
+  const n=parseInt(selectedKey.slice(5),10);
+  return ((d&&d.slots)||[]).find(s=>s.connected&&s.slot===n)||null;
+}
+
+function ensureValidSelection(d){
+  const connected=(d.slots||[]).filter(s=>s.connected);
+  if(selectedKey==='primary')return;
+  if(selectedKey.startsWith('slot:')&&connected.some(s=>s.slot===parseInt(selectedKey.slice(5),10)))return;
+  selectedKey=connected.length>0?('slot:'+connected[0].slot):'primary';
+}
+
+function renderPendingPairs(d){
+  const wrap=$('pairBanner'), pairs=Array.isArray(d.pending_pairs)?d.pending_pairs:[];
+  const sig=pairs.map(p=>`${p.id}:${p.code}:${p.name}`).join('|');
+  if(sig===lastPairsSig)return;
+  lastPairsSig=sig;
+  if(!pairs.length){wrap.classList.remove('show');wrap.innerHTML='';return;}
+  wrap.innerHTML=pairs.map(p=>`
+    <div class="pair-card">
+      <div class="pair-left">
+        <span class="pair-ico">${devIcon(p.form||'tv',false,18)}</span>
+        <div>
+          <div class="pair-title">${escHtml(p.name||'External Display')} wants to connect</div>
+          <div class="pair-sub">Confirm this code on your ${p.form==='tv'?'TV':'device'}</div>
+        </div>
+      </div>
+      <div class="pair-right">
+        <span class="pair-code">${escHtml(p.code||'----')}</span>
+        <button class="btn sm" data-pair-id="${escHtml(p.id)}" data-approve="0">Decline</button>
+        <button class="btn sm pri" data-pair-id="${escHtml(p.id)}" data-approve="1">Approve</button>
+      </div>
+    </div>`).join('');
+  wrap.classList.add('show');
+}
+
+function renderSidebar(d){
+  const list=$('dispList');
+  const prim=(d.displays||[]).find(x=>x.primary)||{name:'This PC',w:1920,h:1080};
+  const connected=(d.slots||[]).filter(s=>s.connected);
+  $('bAdd').disabled=connected.length>=3;
+  const sig=selectedKey+'|'+prim.name+prim.w+prim.h+'|'+connected.map(s=>`${s.slot}:${s.name}:${s.width}x${s.height}:${s.transport}:${s.form}`).join(',');
+  if(sig===lastSidebarSig&&list.children.length>0)return;
+  lastSidebarSig=sig;
+
+  let html=`<button class="disp-item${selectedKey==='primary'?' sel':''}" data-sel="primary">
+    <span class="di-ico">${devIcon('desktop',true)}</span>
+    <span class="di-meta">
+      <div class="di-name">${escHtml(prim.name||'This PC')}</div>
+      <div class="di-sub">${prim.w}×${prim.h}</div>
+    </span>
+  </button>`;
+  connected.forEach(s=>{
+    const key='slot:'+s.slot;
+    html+=`<button class="disp-item${selectedKey===key?' sel':''}" data-sel="${key}">
+      <span class="di-ico">${devIcon(s.form,false)}</span>
+      <span class="di-meta">
+        <div class="di-name">${escHtml(s.name)}</div>
+        <div class="di-sub">${s.width}×${s.height} · ${transportLabel(s.transport)}</div>
+      </span>
+      <span class="di-dot"></span>
+    </button>`;
+  });
+  list.innerHTML=html;
+}
+
+function renderWell(d){
+  const well=$('well'), displays=d.displays||[];
+  if(!displays.length){well.innerHTML='';lastZeroSig='';return;}
+
+  const slotMap={};
+  (d.slots||[]).forEach(s=>{if(s.connected&&s.gdi)slotMap[s.gdi.toLowerCase()]=s;});
+
+  if(displays.length===1){
+    const m=displays[0], lanUrl=getLanUrl(d), reqPin=!!d.require_pin;
+    const wifiLbl=d.wifi_ssid?(d.wifi_ssid+(d.wifi_band?(' · '+d.wifi_band):'')):'';
+    $('arrHint').textContent='Up to 3 extended displays';
+    const zSig=`${m.name}|${m.w}x${m.h}|${d.pin||''}|${reqPin?1:0}|${lanUrl}|${lastQrUrl}|${wifiLbl}`;
+    if(zSig===lastZeroSig&&well.querySelector('.zero-grid'))return;
+    lastZeroSig=zSig;
+    well.innerHTML=`<div class="zero-grid">
+      <div class="zero-pc">
+        <div class="mon-menubar"></div>
+        <div class="mon-name" style="margin-top:4px">${escHtml(m.name||'This PC')}</div>
+        <div class="mon-res">${m.w} × ${m.h}</div>
+      </div>
+      <div class="zero-qr-panel">
+        <div class="qr-frame">${lastQrSvg}</div>
+        <div class="zq-body">
+          <div class="zq-title">Connect a Display</div>
+          <div class="zq-sub">${wifiLbl?`Same Wi-Fi: <strong>${escHtml(wifiLbl)}</strong>`:'Scan QR or open in any browser'}</div>
+          <div class="zq-pin-row">
+            ${reqPin
+              ? `<span class="pin-chip">${escHtml(d.pin||'----')}</span><span style="font-size:11.5px;color:var(--t2)">Room Code</span><button class="btn sm" id="zqRotPin" title="Generate new Room Code">New</button>`
+              : `<span class="badge">No Room Code</span>`}
+          </div>
+          <a class="zq-url" id="zqUrl" href="#">${escHtml(lanUrl)}</a>
+        </div>
+      </div>
+    </div>`;
+    const u=$('zqUrl');
+    if(u)u.onclick=e=>{e.preventDefault();copyText(lanUrl);};
+    const rp=$('zqRotPin');
+    if(rp)rp.onclick=async()=>{toast((await api('/api/security',{require_pin:true,rotate_pin:true})).message);fetchStatus();};
+    return;
+  }
+
+  lastZeroSig='';
+  $('arrHint').textContent='Drag displays to match your desk';
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  displays.forEach(m=>{minX=Math.min(minX,m.x);minY=Math.min(minY,m.y);maxX=Math.max(maxX,m.x+m.w);maxY=Math.max(maxY,m.y+m.h);});
+  const pad=16, sw=Math.max(200,well.clientWidth-pad*2), sh=Math.max(120,well.clientHeight-pad*2);
+  const spanX=Math.max(1920,maxX-minX), spanY=Math.max(1080,maxY-minY);
+  const scale=Math.min(sw/spanX,sh/spanY,0.078);
+  const ox=pad+(sw-spanX*scale)/2 - minX*scale, oy=pad+(sh-spanY*scale)/2 - minY*scale;
+
+  well.innerHTML='';
+  displays.forEach(m=>{
+    const sl=slotMap[(m.gdi||'').toLowerCase()];
+    const key=m.primary?'primary':(sl?('slot:'+sl.slot):'primary');
+    const div=document.createElement('div');
+    div.className='mon'+(m.primary?'':' ext')+(selectedKey===key?' sel':'');
+    const bx=Math.round(ox+m.x*scale), by=Math.round(oy+m.y*scale);
+    const bw=Math.max(96,Math.round(m.w*scale)), bh=Math.max(58,Math.round(m.h*scale));
+    div.style.cssText=`left:${bx}px;top:${by}px;width:${bw}px;height:${bh}px`;
+    div.innerHTML=`${m.primary?'<div class="mon-menubar"></div>':''}<span class="mon-num">${m.num}</span><div class="mon-name">${escHtml(m.name)}</div><div class="mon-res">${m.w} × ${m.h}</div>`;
+
+    if(m.primary){
+      div.onclick=()=>selectDisplay('primary');
+    }else{
+      div.onpointerdown=ev=>{
+        ev.preventDefault();
+        selectedKey=key;renderSidebar(state);renderInspector(state);
+        qa('.mon').forEach(x=>x.classList.remove('sel'));
+        div.classList.add('sel','dragging');div.setPointerCapture(ev.pointerId);
+        const sx=ev.clientX, sy=ev.clientY, il=bx, it=by;
+        let moved=false;
+        div.onpointermove=mv=>{
+          const dx=mv.clientX-sx, dy=mv.clientY-sy;
+          if(Math.abs(dx)>4||Math.abs(dy)>4)moved=true;
+          div.style.left=(il+dx)+'px';div.style.top=(it+dy)+'px';
+        };
+        const finishDrag=async(commit)=>{
+          div.classList.remove('dragging');
+          div.onpointermove=null;div.onpointerup=null;div.onpointercancel=null;
+          if(!commit||!moved){renderWell(state);return;}
+          const wx=Math.round((parseFloat(div.style.left)-ox)/scale);
+          const wy=Math.round((parseFloat(div.style.top)-oy)/scale);
+          const r=await api('/api/arrange',{gdi:m.gdi,x:wx,y:wy,identify:true});
+          toast(r.message);fetchStatus();
+        };
+        div.onpointerup=()=>finishDrag(true);
+        div.onpointercancel=()=>finishDrag(false);
+      };
+    }
+    well.appendChild(div);
+  });
+}
+
+function renderInspector(d){
+  const el=$('inspector'), sl=getSelectedSlot(d);
+
+  if(!sl){
+    const usbUrl=getUsbUrl(d), hsUrl=d.hotspot_url||'', activeCount=d.active_clients||0;
+    const reqPin=!!d.require_pin;
+    const sig=`prim|${activeCount}|${usbUrl}|${hsUrl}|${reqPin?1:0}|${d.pin||''}`;
+    if(sig===lastInspSig&&el.children.length>0)return;
+    lastInspSig=sig;
+
+    el.innerHTML=`
+      <div class="card-head">
+        <div class="ch-left">
+          <div class="ch-title">Connection</div>
+        </div>
+        <span class="badge">${activeCount} of 3 active</span>
+      </div>
+      <div class="row">
+        <div class="row-lbl">Require Room Code</div>
+        <button class="sw${reqPin?' on':''}" role="switch" aria-checked="${reqPin?'true':'false'}" data-act="pinmode" aria-label="Require Room Code"></button>
+      </div>
+      <div class="row">
+        <div class="row-lbl">USB Cable</div>
+        ${usbUrl?`<button class="row-link" data-copy="${escHtml(usbUrl)}">${escHtml(usbUrl)}</button>`:'<span class="row-val">Not connected</span>'}
+      </div>${hsUrl?`
+      <div class="row">
+        <div class="row-lbl">Mobile Hotspot</div>
+        <button class="row-link" data-copy="${escHtml(hsUrl)}">${escHtml(hsUrl)}</button>
+      </div>`:''}`;
+    return;
+  }
+
+  const disp=(d.displays||[]).find(x=>x.gdi&&sl.gdi&&x.gdi.toLowerCase()===sl.gdi.toLowerCase());
+  const side=disp?disp.side:'right', orient=sl.orient||0, reqC=sl.req_codec||'auto', isUsb=isUsbTransport(sl.transport);
+  const sig=`slot:${sl.slot}|${sl.name}|${sl.form}|${sl.width}x${sl.height}|${sl.fps_target||60}|${sl.transport}|${side}|${orient}|${reqC}|${sl.touch?1:0}`;
+  if(sig===lastInspSig&&$('dgSum')){
+    $('dgSum').textContent=`${Number(sl.fps||0).toFixed(0)} fps · ${Number(sl.rtt_ms||0).toFixed(1)} ms`;
+    $('dgFps').textContent=`${Number(sl.fps||0).toFixed(1)} fps`;
+    $('dgRtt').textContent=`${Number(sl.rtt_ms||0).toFixed(1)} ms`;
+    $('dgHost').textContent=`${Number(sl.cap_ms||0).toFixed(1)} + ${Number(sl.enc_ms||0).toFixed(1)} ms`;
+    $('dgMbps').textContent=`${Number(sl.mbps||0).toFixed(2)} Mbps`;
+    $('dgCodec').textContent=sl.codec||'—';
+    $('dgQual').textContent=`Q${sl.abr_q||84} · ${sl.dropped||0} drops`;
+    return;
+  }
+  lastInspSig=sig;
+
+  el.innerHTML=`
+    <div class="card-head">
+      <div class="ch-left">
+        ${devIcon(sl.form,false)}
+        <div style="min-width:0">
+          <div class="ch-title">${escHtml(sl.name)}</div>
+          <div class="ch-sub">${sl.width} × ${sl.height} · ${sl.fps_target||60} Hz</div>
+        </div>
+        <span class="badge${isUsb?' usb':''}">${transportLabel(sl.transport)}</span>
+      </div>
+      <button class="btn sm danger" data-act="disc" data-slot="${sl.slot}">Disconnect</button>
+    </div>
+    <div class="row">
+      <div class="row-lbl">Position</div>
+      <div class="row-acts">
+        <div class="seg sm">
+          <button class="${side==='left'?'on':''}" data-act="side" data-slot="${sl.slot}" data-val="left">Left</button>
+          <button class="${side==='above'?'on':''}" data-act="side" data-slot="${sl.slot}" data-val="above">Above</button>
+          <button class="${side==='right'?'on':''}" data-act="side" data-slot="${sl.slot}" data-val="right">Right</button>
+          <button class="${side==='below'?'on':''}" data-act="side" data-slot="${sl.slot}" data-val="below">Below</button>
+        </div>
+        <button class="btn sm" data-act="autoarr" title="Arrange displays around This PC">Auto</button>
+      </div>
+    </div>
+    <div class="row">
+      <div class="row-lbl">Orientation</div>
+      <div class="seg sm">
+        <button class="${orient===0?'on':''}" data-act="orient" data-slot="${sl.slot}" data-val="0">0°</button>
+        <button class="${orient===90?'on':''}" data-act="orient" data-slot="${sl.slot}" data-val="90">90°</button>
+        <button class="${orient===180?'on':''}" data-act="orient" data-slot="${sl.slot}" data-val="180">180°</button>
+        <button class="${orient===270?'on':''}" data-act="orient" data-slot="${sl.slot}" data-val="270">270°</button>
+      </div>
+    </div>
+    <div class="row">
+      <div class="row-lbl">Mode</div>
+      <div class="seg sm">
+        <button class="${reqC==='auto'?'on':''}" data-act="codec" data-slot="${sl.slot}" data-val="auto">Auto</button>
+        <button class="${reqC==='h264'?'on':''}" data-act="codec" data-slot="${sl.slot}" data-val="h264">Smooth</button>
+        <button class="${reqC==='delta'?'on':''}" data-act="codec" data-slot="${sl.slot}" data-val="delta">Crisp</button>
+      </div>
+    </div>
+    <div class="row">
+      <div class="row-lbl">Touch Input</div>
+      <button class="sw${sl.touch?' on':''}" role="switch" aria-checked="${sl.touch?'true':'false'}" data-act="touch" data-slot="${sl.slot}" data-val="${sl.touch?'0':'1'}" aria-label="Touch Input"></button>
+    </div>
+    <div class="${diagOpen?'diag-open':''}" id="diagWrap">
+      <button class="diag-toggle" data-act="diag" aria-expanded="${diagOpen?'true':'false'}">
+        <span class="row-lbl" style="color:var(--t2)">Diagnostics</span>
+        <span style="display:flex;align-items:center;gap:8px">
+          <span class="row-val" id="dgSum">${Number(sl.fps||0).toFixed(0)} fps · ${Number(sl.rtt_ms||0).toFixed(1)} ms</span>
+          <svg class="chev" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+        </span>
+      </button>
+      <div class="diag-grid">
+        <div class="dg-cell"><div class="dg-k">Frame Rate</div><div class="dg-v" id="dgFps">${Number(sl.fps||0).toFixed(1)} fps</div></div>
+        <div class="dg-cell"><div class="dg-k">RTT</div><div class="dg-v" id="dgRtt">${Number(sl.rtt_ms||0).toFixed(1)} ms</div></div>
+        <div class="dg-cell"><div class="dg-k">Cap + Enc</div><div class="dg-v" id="dgHost">${Number(sl.cap_ms||0).toFixed(1)} + ${Number(sl.enc_ms||0).toFixed(1)} ms</div></div>
+        <div class="dg-cell"><div class="dg-k">Bitrate</div><div class="dg-v" id="dgMbps">${Number(sl.mbps||0).toFixed(2)} Mbps</div></div>
+        <div class="dg-cell"><div class="dg-k">Codec</div><div class="dg-v" id="dgCodec">${escHtml(sl.codec||'—')}</div></div>
+        <div class="dg-cell"><div class="dg-k">Quality</div><div class="dg-v" id="dgQual">Q${sl.abr_q||84} · ${sl.dropped||0} drops</div></div>
+      </div>
+    </div>`;
+}
+
+function selectDisplay(key){
+  selectedKey=key;
+  if(state){renderSidebar(state);renderWell(state);renderInspector(state);}
+}
+
+function copyText(txt){
+  if(!txt)return;
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).catch(()=>{});
+  else{
+    try{
+      const ta=document.createElement('textarea');
+      ta.value=txt;ta.style.cssText='position:fixed;left:-9999px;top:0;opacity:0';
+      document.body.appendChild(ta);ta.select();document.execCommand('copy');document.body.removeChild(ta);
+    }catch(_){}
+  }
+  toast('Copied '+txt);
+}
+
+function applyState(d){
+  if(!d||typeof d!=='object')return;
+  const prevConnected=state?(state.active_clients||0):0;
+  state=d;
+  if(prevConnected===0&&(d.active_clients||0)>0&&selectedKey==='primary'){
+    const first=(d.slots||[]).find(s=>s.connected);
+    if(first)selectedKey='slot:'+first.slot;
+  }
+  ensureValidSelection(d);
+
+  if(d.qr_url&&d.qr_url!==lastQrUrl){
+    lastQrUrl=d.qr_url;
+    lastQrSvg=QR.encode(d.qr_url);
+    $('qrSheetBox').innerHTML=lastQrSvg;
+  }
+
+  $('drvAlert').classList.toggle('show',!d.driver_installed);
+  const fwIssue=!!(d.firewall_blocked||!d.firewall_ok);
+  $('fwAlert').classList.toggle('show',fwIssue);
+  if(fwIssue)$('fwText').textContent=d.firewall_reason||'Windows Firewall is blocking devices on your network from connecting.';
+  renderPendingPairs(d);
+
+  const lanUrl=getLanUrl(d), usbUrl=getUsbUrl(d);
+  const hasUsb=!!(d.adb_usb||d.usb_ip||d.usb_url);
+  const hasWarn=fwIssue||!d.driver_installed;
+  $('netDot').className='st-dot'+(hasWarn?' warn':'');
+  if((d.active_clients||0)===0){
+    $('netIp').textContent=hasWarn?'Setup needed':(hasUsb?'USB Ready':'Ready');
+    $('netRow').title=lanUrl?('Copy '+lanUrl):'Connection details';
+  }else{
+    $('netIp').textContent=d.lan_ip&&d.port?((hasUsb?'USB · ':'')+d.lan_ip+':'+d.port):'Connected';
+    $('netRow').title='Copy Wi-Fi address';
+  }
+  $('netRow').dataset.copy=lanUrl;
+
+  $('pinSheetVal').textContent=d.pin||'----';
+  $('bPinMode').textContent=d.require_pin?'Code Required':'No Code';
+  const wifiTag=d.wifi_ssid?(d.wifi_ssid+(d.wifi_band?(' · '+d.wifi_band):'')):'';
+  $('kUrl').textContent=lanUrl||'—';$('kUrl').dataset.copy=lanUrl;$('kUrl').title=wifiTag?('Wi-Fi: '+wifiTag):'';
+  $('kUsb').textContent=usbUrl||'Not connected';
+  $('kUsb').className='kv-v'+(usbUrl?' link':'');$('kUsb').dataset.copy=usbUrl;
+  $('kFw').textContent=fwIssue?'Blocked — Allow Access':'Ready';
+  $('kFw').style.color=fwIssue?'var(--amber)':'var(--green)';
+  $('kFw').style.cursor=fwIssue?'pointer':'default';
+  $('kFw').onclick=fwIssue?(()=>$('bFixFw').click()):null;
+
+  qa('#topoSeg button').forEach(b=>{const on=b.dataset.t===d.topology;b.classList.toggle('on',on);b.setAttribute('aria-selected',on?'true':'false');});
+  qa('#aSeg button').forEach(b=>b.classList.toggle('on',b.dataset.a===d.audio_mode));
+  const aSlot=(d.slots||[]).find(s=>s.connected&&s.slot===(d.audio_slot||1));
+  const tName=(aSlot&&aSlot.name)||('Display '+(d.audio_slot||1));
+  const aNoteEl=$('aNote');
+  if(d.audio_mode==='screen'||d.audio_mode==='both'){
+    aNoteEl.textContent=d.audio_mode==='screen'?tName:('PC + '+tName);
+    aNoteEl.style.display='';
+  }else{
+    aNoteEl.textContent='';
+    aNoteEl.style.display='none';
+  }
+  $('swFollow').classList.toggle('on',!!d.follow_cursor);$('swFollow').setAttribute('aria-checked',d.follow_cursor?'true':'false');
+  $('swClip').classList.toggle('on',!!d.clipboard_sync);$('swClip').setAttribute('aria-checked',d.clipboard_sync?'true':'false');
+
+  renderSidebar(d);
+  if(!document.querySelector('.mon.dragging'))renderWell(d);
+  renderInspector(d);
+}
+
+async function fetchStatus(){try{const d=await api('/api/status');if(d&&d.port)applyState(d);}catch(_){}}
+const openQr=()=>$('qrModal').classList.add('open');
+const closeQr=()=>$('qrModal').classList.remove('open');
+
+$('dispList').onclick=e=>{const b=e.target.closest('[data-sel]');if(b)selectDisplay(b.dataset.sel);};
+$('pairBanner').onclick=async e=>{
+  const btn=e.target.closest('[data-pair-id]');if(!btn)return;
+  btn.disabled=true;
+  try{const r=await api('/api/pair/respond',{id:btn.dataset.pairId,approve:btn.dataset.approve==='1'});if(r&&r.message)toast(r.message);}catch(_){}
+  fetchStatus();
+};
+$('inspector').onclick=async e=>{
+  const copyEl=e.target.closest('[data-copy]');
+  if(copyEl&&copyEl.dataset.copy){copyText(copyEl.dataset.copy);return;}
+  const actEl=e.target.closest('[data-act]');if(!actEl)return;
+  const act=actEl.dataset.act, slot=parseInt(actEl.dataset.slot||'0',10);
+  if(act==='diag'){
+    diagOpen=!diagOpen;
+    const w=$('diagWrap');if(w){w.classList.toggle('diag-open',diagOpen);actEl.setAttribute('aria-expanded',diagOpen?'true':'false');}
+    return;
+  }
+  if(act==='rotpin'){toast((await api('/api/security',{require_pin:true,rotate_pin:true})).message);fetchStatus();}
+  else if(act==='pinmode'){toast((await api('/api/security',{require_pin:!(state&&state.require_pin)})).message);fetchStatus();}
+  else if(act==='side'){toast((await api('/api/arrange',{slot,side:actEl.dataset.val,identify:true})).message);fetchStatus();}
+  else if(act==='autoarr'){toast((await api('/api/preset',{preset:'command_center'})).message);fetchStatus();}
+  else if(act==='orient'){toast((await api('/api/rotate',{slot,degrees:parseInt(actEl.dataset.val,10)})).message);fetchStatus();}
+  else if(act==='codec'){toast((await api('/api/slot/codec',{slot,codec:actEl.dataset.val})).message);fetchStatus();}
+  else if(act==='touch'){toast((await api('/api/slot/touch',{slot,enabled:actEl.dataset.val==='1'})).message);fetchStatus();}
+  else if(act==='disc'){toast((await api('/api/slot/disconnect',{slot})).message);fetchStatus();}
+};
+
+$('bAdd').onclick=openQr;
+$('netRow').onclick=()=>{const t=$('netRow').dataset.copy||'';if(t)copyText(t);else openQr();};
+$('bCloseQr').onclick=closeQr;
+$('qrModal').onclick=e=>{if(e.target===$('qrModal'))closeQr();};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&$('qrModal').classList.contains('open'))closeQr();});
+
+$('bIdentify').onclick=async()=>toast((await api('/api/identify',{})).message);
+$('bInstallDrv').onclick=async()=>{toast('Approve the Windows prompt to install the driver.');const r=await api('/api/driver/install',{});toast(r.message);fetchStatus();};
+$('bFixFw').onclick=async()=>{toast('Approve the Windows prompt to allow network access.');const r=await api('/api/firewall/fix',{});toast(r.message);fetchStatus();};
+$('bBlank').onclick=async()=>toast((await api('/api/blank',{})).message);
+$('bRotPin').onclick=async()=>{toast((await api('/api/security',{require_pin:true,rotate_pin:true})).message);fetchStatus();};
+$('bPinMode').onclick=async()=>{toast((await api('/api/security',{require_pin:!(state&&state.require_pin)})).message);fetchStatus();};
+$('swFollow').onclick=async()=>{
+  const n=!$('swFollow').classList.contains('on');
+  $('swFollow').classList.toggle('on',n);$('swFollow').setAttribute('aria-checked',n?'true':'false');
+  toast((await api('/api/follow',{enabled:n})).message);
+};
+$('swClip').onclick=async()=>{
+  const n=!$('swClip').classList.contains('on');
+  $('swClip').classList.toggle('on',n);$('swClip').setAttribute('aria-checked',n?'true':'false');
+  toast((await api('/api/clipboard',{enabled:n})).message);
+};
+
+const SUN_SVG='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>';
+const MOON_SVG='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+function setTheme(next,persist){
+  document.documentElement.setAttribute('data-theme',next);
+  const lbl=next==='light'?'Switch to Dark':'Switch to Light';
+  $('bTheme').innerHTML=next==='light'?MOON_SVG:SUN_SVG;
+  $('bTheme').title=lbl;$('bTheme').setAttribute('aria-label',lbl);
+  if(persist)try{localStorage.setItem('ss_theme',next);}catch(_){}
+}
+$('bTheme').onclick=()=>setTheme(document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark',true);
+try{const st=localStorage.getItem('ss_theme');if(st==='light'||st==='dark')setTheme(st,false);}catch(_){}
+
+qa('#topoSeg button').forEach(b=>b.onclick=async()=>{
+  qa('#topoSeg button').forEach(x=>{x.classList.remove('on');x.setAttribute('aria-selected','false');});
+  b.classList.add('on');b.setAttribute('aria-selected','true');
+  toast((await api('/api/topology',{mode:b.dataset.t})).message);
+});
+qa('#aSeg button').forEach(b=>b.onclick=async()=>{
+  qa('#aSeg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+  const sl=getSelectedSlot(state);
+  toast((await api('/api/audio',{mode:b.dataset.a,slot:sl?sl.slot:1})).message);fetchStatus();
+});
+['kUrl','kUsb'].forEach(id=>{
+  $(id).onclick=()=>{const t=$(id).dataset.copy||'';if(t.startsWith('http'))copyText(t);};
+  $(id).onkeydown=e=>{if(e.key==='Enter'||e.key===' '){const t=$(id).dataset.copy||'';if(t.startsWith('http')){e.preventDefault();copyText(t);}}};
+});
+$('bQuit').onclick=async()=>{toast('Closing Second Screen…');try{await api('/api/shutdown',{});}catch(_){}window.close();};
+
+const qs=new URLSearchParams(location.search);
+if(qs.get('theme')==='light')setTheme('light',false);
+if(qs.get('theme')==='dark')setTheme('dark',false);
+if(qs.get('telem')==='1')diagOpen=true;
+if(qs.get('openqr')==='1')setTimeout(openQr,400);
+
+function schedulePoll(){
+  clearTimeout(pollTimer);
+  const active=state&&(state.active_clients||0)>0;
+  const interval=(active||!ctrlWsOpen)?1000:5000;
+  pollTimer=setTimeout(async()=>{await fetchStatus();schedulePoll();},interval);
+}
+function connectCtrlWs(){
+  if(!hostToken)return;
+  try{
+    const ws=new WebSocket(`ws://${location.host}/ws/control?ht=${encodeURIComponent(hostToken)}`);
+    ws.onopen=()=>{ctrlWsOpen=true;schedulePoll();};
+    ws.onmessage=e=>{try{applyState(JSON.parse(e.data));}catch(_){}};
+    ws.onclose=()=>{ctrlWsOpen=false;schedulePoll();setTimeout(connectCtrlWs,1500);};
+  }catch(_){}
+}
+addEventListener('resize',()=>{if(state&&(state.displays||[]).length>1&&!document.querySelector('.mon.dragging'))renderWell(state);});
+fetchStatus().then(schedulePoll);connectCtrlWs();
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "name": "Second Screen",
+  "short_name": "Second Screen",
+  "description": "Extend your Windows PC onto any tablet, iPad, phone, or TV",
+  "start_url": "/screen",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#111113",
+  "theme_color": "#0A84FF",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

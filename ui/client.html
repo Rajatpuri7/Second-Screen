@@ -1,0 +1,1714 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#111113">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon-192.png">
+<title>Second Screen</title>
+<style>
+:root{
+  --bg:#111113;
+  --sheet:#1C1C1E;
+  --ctrl:#2C2C2E;
+  --ctrl-h:#3A3A3C;
+  --border:rgba(255,255,255,.12);
+  --hair:rgba(255,255,255,.08);
+  --t1:#F5F5F7;
+  --t2:#98989F;
+  --t3:#8E8E93;
+  --accent:#0A84FF;
+  --accent-h:#2492FF;
+  --green:#30D158;
+  --red:#FF453A;
+  --ease:cubic-bezier(.2,0,0,1);
+}
+*{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-touch-callout:none;-webkit-font-smoothing:antialiased}
+html,body{
+  width:100%;height:100%;overflow:hidden;background:#000000;color:var(--t1);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable","Segoe UI",Roboto,sans-serif;
+  touch-action:none;
+}
+button,input{font-family:inherit;color:inherit}
+input{user-select:text;-webkit-user-select:text}
+button:focus-visible,input:focus-visible{
+  outline:2px solid var(--accent);outline-offset:2px;
+}
+
+/* Full-Bleed 100vw x 100vh Unobstructed Display Stage */
+#stage{
+  position:fixed;inset:0;width:100vw;height:100vh;
+  display:flex;align-items:center;justify-content:center;
+  background:#000000;overflow:hidden;touch-action:none;cursor:default;
+}
+#cv,#vid{
+  position:absolute;width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;
+}
+#cv{z-index:2}
+#vid{display:none;z-index:1}
+#keepAliveVid{
+  position:fixed;left:0;top:0;width:1px;height:1px;opacity:.01;pointer-events:none;z-index:-1;
+}
+#curSvg{
+  position:fixed;left:0;top:0;width:22px;height:22px;pointer-events:none;z-index:20;
+  display:none;transform:translate(-100px,-100px);filter:drop-shadow(0 1px 2px rgba(0,0,0,.55));
+}
+
+/* Calm Connection Lobby & Smart TV Approval Sheet */
+#lobby{
+  position:fixed;inset:0;z-index:40;background:var(--bg);
+  display:flex;align-items:center;justify-content:center;overflow-y:auto;
+  padding:calc(20px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
+  transition:opacity .22s var(--ease);
+}
+#lobby.hide{opacity:0;pointer-events:none;visibility:hidden}
+.sheet{
+  width:min(380px,100%);background:var(--sheet);
+  border:1px solid var(--border);border-radius:18px;padding:24px 22px 22px;
+  box-shadow:0 20px 48px rgba(0,0,0,.52);text-align:center;
+}
+.sheet-ico{width:52px;height:52px;border-radius:12px;display:block;margin:0 auto 12px}
+.s-title{font-size:20px;font-weight:600;letter-spacing:-.02em}
+.s-sub{font-size:13px;color:var(--t2);margin-top:4px;line-height:1.4}
+.hw-line{
+  display:inline-flex;align-items:center;gap:7px;margin:14px 0 18px;
+  padding:5px 11px;border-radius:999px;background:var(--ctrl);
+  border:1px solid var(--hair);font-size:12px;color:var(--t2);font-variant-numeric:tabular-nums;
+}
+.hw-dot{width:7px;height:7px;border-radius:50%;background:var(--green)}
+.form{display:flex;flex-direction:column;gap:13px;text-align:left;margin-bottom:16px}
+.lbl{font-size:12px;font-weight:500;color:var(--t2);margin-bottom:5px}
+.inp{
+  width:100%;height:44px;background:#141416;border:1px solid var(--border);
+  border-radius:10px;padding:0 12px;color:var(--t1);font-size:16px;font-weight:400;outline:none;
+  transition:border-color .14s;
+}
+.inp:focus{border-color:var(--accent)}
+.pin-boxes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.pbox{
+  width:100%;min-width:0;height:50px;background:#141416;border:1px solid var(--border);
+  border-radius:10px;text-align:center;color:var(--t1);
+  font:600 22px ui-monospace,SFMono-Regular,Consolas,monospace;font-variant-numeric:tabular-nums;
+  outline:none;transition:border-color .14s;
+}
+.pbox:focus{border-color:var(--accent)}
+.btn-stack{display:flex;flex-direction:column;gap:9px}
+.cta{
+  width:100%;min-height:46px;padding:0 16px;border:none;border-radius:10px;
+  background:var(--accent);color:#FFFFFF;font-size:15px;font-weight:600;cursor:pointer;
+  transition:background .14s,opacity .14s;
+}
+.cta:hover{background:var(--accent-h)}
+.cta:active{opacity:.86}
+.cta:disabled{opacity:.48;pointer-events:none}
+.cta.sec{
+  min-height:44px;background:var(--ctrl);color:var(--t1);
+  border:1px solid var(--border);font-size:14px;font-weight:500;
+}
+.cta.sec:hover{background:var(--ctrl-h)}
+.link-btn{
+  width:100%;min-height:40px;border:none;background:transparent;color:var(--accent);
+  font-size:13.5px;font-weight:500;cursor:pointer;border-radius:8px;
+}
+.link-btn:hover{text-decoration:underline}
+.err{margin-top:10px;font-size:12.5px;color:#FF6961;min-height:18px;font-weight:500;line-height:1.4}
+
+/* Smart TV Waiting-for-Approval Card */
+#pairWait{display:none;flex-direction:column;align-items:center;padding-top:4px}
+#pairWait.show{display:flex}
+.pw-title{font-size:18px;font-weight:600;letter-spacing:-.01em}
+.pw-code{
+  margin:14px 0 12px;padding:10px 18px 10px 24px;border-radius:12px;
+  background:#141416;border:1px solid var(--border);
+  font:600 34px ui-monospace,SFMono-Regular,Consolas,monospace;
+  letter-spacing:.24em;font-variant-numeric:tabular-nums;color:var(--t1);
+}
+.pw-sub{font-size:13px;color:var(--t2);line-height:1.45;margin-bottom:16px}
+.pw-wait-row{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--t2);margin-bottom:16px}
+
+/* Single Whisper-Quiet Auto-Fading Edge Handle (44x68 touch hit area wrapping 18x52 pill) */
+#edgeHandle{
+  position:fixed;left:env(safe-area-inset-left);top:50%;transform:translateY(-50%);z-index:32;
+  display:none;width:44px;height:68px;padding:0;border:none;background:transparent;cursor:pointer;
+  align-items:center;justify-content:flex-start;
+  opacity:.24;transition:opacity .35s var(--ease);
+}
+#edgeHandle.awake{opacity:.85}
+#edgeHandle:hover,#edgeHandle:active,#edgeHandle:focus-visible{opacity:.95;transition-duration:.14s}
+#edgeHandle.hidden{opacity:0;pointer-events:none}
+.eh-pill{
+  width:18px;height:52px;border-radius:0 10px 10px 0;
+  background:rgba(28,28,30,.86);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border:1px solid rgba(255,255,255,.28);border-left:none;
+  display:flex;align-items:center;justify-content:center;color:#FFFFFF;
+  box-shadow:0 2px 10px rgba(0,0,0,.45);
+}
+
+/* Backdrop Scrim + Single Calm Slide-Out Control Drawer (0 clipping at 390px & 768px) */
+#drawerScrim{
+  position:fixed;inset:0;z-index:34;background:rgba(0,0,0,.28);
+  opacity:0;pointer-events:none;transition:opacity .2s var(--ease);
+}
+#drawerScrim.open{opacity:1;pointer-events:auto}
+#drawer{
+  position:fixed;
+  top:calc(12px + env(safe-area-inset-top));
+  left:calc(12px + env(safe-area-inset-left));
+  width:min(276px,calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  max-height:calc(100vh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow-y:auto;overscroll-behavior:contain;z-index:35;
+  border-radius:16px;padding:12px 12px 13px;
+  background:rgba(28,28,30,.94);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);
+  border:1px solid var(--border);box-shadow:0 20px 48px rgba(0,0,0,.58);
+  transform:translateX(calc(-100% - 28px));visibility:hidden;
+  transition:transform .22s var(--ease),visibility .22s;
+  display:flex;flex-direction:column;gap:12px;
+}
+#drawer.open{transform:translateX(0);visibility:visible}
+
+.dr-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-left:2px}
+.dr-meta{display:flex;align-items:center;gap:9px;min-width:0}
+.dr-dot{width:8px;height:8px;border-radius:50%;background:var(--green);flex-shrink:0}
+.dr-title{font-size:13.5px;font-weight:600;color:var(--t1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dr-sub{font-size:11.5px;color:var(--t2);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dr-close{
+  width:44px;height:44px;margin:-6px -6px -6px 0;border:none;border-radius:10px;
+  background:transparent;color:var(--t2);cursor:pointer;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;transition:background .12s,color .12s;
+}
+.dr-close:hover{background:rgba(255,255,255,.08);color:var(--t1)}
+
+/* 2-Column Control Center Action Tile Grid (6 Controls) */
+.tile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tile{
+  min-height:54px;padding:8px 10px;border-radius:11px;border:1px solid var(--hair);
+  background:rgba(255,255,255,.07);color:var(--t1);cursor:pointer;text-align:left;
+  display:flex;align-items:center;gap:9px;min-width:0;
+  transition:background .14s var(--ease),border-color .14s,opacity .14s;
+}
+.tile:hover{background:rgba(255,255,255,.12)}
+.tile:active{opacity:.85}
+.tile.on{background:var(--accent);border-color:transparent;color:#FFFFFF}
+.tile.on .tile-sub{color:rgba(255,255,255,.82)}
+.tile:disabled{opacity:.42;cursor:default}
+.tile-ico{width:18px;height:18px;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+.tile-txt{min-width:0;flex:1}
+.tile-lbl{font-size:12.5px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile-sub{font-size:11px;color:var(--t2);line-height:1.25;margin-top:1px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Plain-HTTP Safe Clipboard Section */
+.dr-sec{border-top:1px solid var(--hair);padding-top:11px;display:flex;flex-direction:column;gap:8px}
+.dr-sec-lbl{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--t3);padding-left:2px}
+.clip-btn{
+  width:100%;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--hair);
+  background:rgba(255,255,255,.07);color:var(--t1);font-size:13px;font-weight:500;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:8px;transition:background .12s;
+}
+.clip-btn:hover{background:rgba(255,255,255,.12)}
+.clip-btn:active{opacity:.85}
+.clip-row{display:flex;align-items:center;gap:6px;min-width:0}
+.clip-inp{
+  flex:1;min-width:0;height:44px;padding:0 10px;border-radius:10px;
+  border:1px solid var(--border);background:#141416;color:var(--t1);font-size:16px;outline:none;
+}
+.clip-inp::placeholder{color:var(--t3);font-size:13px}
+.clip-inp:focus{border-color:var(--accent)}
+.clip-send{
+  min-width:56px;height:44px;padding:0 12px;border-radius:10px;border:none;
+  background:var(--ctrl-h);color:var(--t1);font-size:13px;font-weight:600;cursor:pointer;flex-shrink:0;
+  transition:background .12s;
+}
+.clip-send:hover{background:var(--accent);color:#FFFFFF}
+.clip-stat{font-size:11.5px;color:var(--t2);min-height:15px;padding-left:2px}
+.clip-stat.ok{color:var(--green);font-weight:500}
+
+/* Destructive Footer */
+.dr-foot{border-top:1px solid var(--hair);padding-top:11px}
+.disc-btn{
+  width:100%;min-height:44px;border:none;border-radius:10px;
+  background:rgba(255,69,58,.18);color:#FF7B74;font-size:13.5px;font-weight:600;cursor:pointer;
+  transition:background .14s,color .14s;
+}
+.disc-btn:hover,.disc-btn:focus-visible{background:var(--red);color:#FFFFFF}
+
+/* Silent Auto-Reconnect Pill (only shown on unexpected drop) */
+#recon{
+  position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));left:50%;
+  transform:translateX(-50%) translateY(16px);z-index:50;
+  display:flex;align-items:center;gap:10px;padding:7px 8px 7px 14px;border-radius:999px;
+  background:rgba(28,28,30,.94);border:1px solid var(--border);
+  box-shadow:0 12px 32px rgba(0,0,0,.52);font-size:13px;font-weight:500;
+  opacity:0;pointer-events:none;transition:opacity .2s,transform .2s var(--ease);
+}
+#recon.show{opacity:1;transform:translateX(-50%);pointer-events:auto}
+.recon-btn{
+  border:none;border-radius:999px;min-height:40px;padding:0 14px;cursor:pointer;
+  background:rgba(255,69,58,.20);color:#FF7B74;font-size:12.5px;font-weight:600;
+  transition:background .12s,color .12s;
+}
+.recon-btn:hover{background:var(--red);color:#FFFFFF}
+.spin{width:14px;height:14px;border:2px solid rgba(255,255,255,.22);border-top-color:var(--accent);border-radius:50%;animation:sp .8s linear infinite;flex-shrink:0}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* Mobile Soft-Keyboard Input Proxy (font-size: 16px prevents iOS Safari auto-zoom) */
+#kbProxy{
+  position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;
+  font-size:16px;border:none;background:transparent;
+}
+</style>
+</head>
+<body>
+<div id="stage" tabindex="-1">
+  <canvas id="cv"></canvas>
+  <video id="vid" autoplay muted playsinline webkit-playsinline></video>
+  <video id="keepAliveVid" muted playsinline webkit-playsinline loop aria-hidden="true"></video>
+  <svg id="curSvg" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M4 2.5 L4 19.5 L8.5 15.2 L11.8 21.5 L14.4 20.1 L11.1 13.9 L17.4 13.9 Z" fill="#111113" stroke="#FFFFFF" stroke-width="1.6" stroke-linejoin="round"/>
+  </svg>
+</div>
+
+<!-- Single Whisper-Quiet Auto-Fading Edge Handle -->
+<button id="edgeHandle" aria-label="Open Display Controls" title="Open Display Controls">
+  <span class="eh-pill">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+  </span>
+</button>
+
+<!-- Single Calm Control Drawer -->
+<div id="drawerScrim" aria-hidden="true"></div>
+<aside id="drawer" role="dialog" aria-modal="true" aria-label="Display Controls">
+  <div class="dr-head">
+    <div class="dr-meta">
+      <span class="dr-dot"></span>
+      <div style="min-width:0">
+        <div class="dr-title" id="dTitle">Display 1</div>
+        <div class="dr-sub" id="dSub">1920 × 1080 · Auto</div>
+      </div>
+    </div>
+    <button class="dr-close" id="bDrawerClose" aria-label="Close Controls" title="Close Controls">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+
+  <div class="tile-grid">
+    <button class="tile" id="bFs">
+      <span class="tile-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></span>
+      <span class="tile-txt"><div class="tile-lbl">Fullscreen</div><div class="tile-sub" id="fsSub">Off</div></span>
+    </button>
+    <button class="tile" id="bRot">
+      <span class="tile-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></span>
+      <span class="tile-txt"><div class="tile-lbl">Rotate</div><div class="tile-sub" id="rotSub">0°</div></span>
+    </button>
+    <button class="tile on" id="bTouch">
+      <span class="tile-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M6 14l-1.5-1.5a2 2 0 0 0-2.83 2.83L7 20.66A4 4 0 0 0 9.83 22H16a4 4 0 0 0 4-4v-5a2 2 0 0 0-4 0"/></svg></span>
+      <span class="tile-txt"><div class="tile-lbl">Touch</div><div class="tile-sub" id="touchSub">On</div></span>
+    </button>
+    <button class="tile" id="bMode">
+      <span class="tile-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span>
+      <span class="tile-txt"><div class="tile-lbl">Mode</div><div class="tile-sub" id="modeSub">Auto</div></span>
+    </button>
+    <button class="tile" id="bAudio">
+      <span class="tile-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></span>
+      <span class="tile-txt"><div class="tile-lbl">Sound</div><div class="tile-sub" id="audioSub">Off</div></span>
+    </button>
+    <button class="tile" id="bKb">
+      <span class="tile-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M10 13h.01M14 13h.01M18 13h.01M8 16h8"/></svg></span>
+      <span class="tile-txt"><div class="tile-lbl">Keyboard</div><div class="tile-sub">Type</div></span>
+    </button>
+  </div>
+
+  <div class="dr-sec">
+    <div class="dr-sec-lbl">Clipboard</div>
+    <button class="clip-btn" id="bClipCopy">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      <span>Copy from PC</span>
+    </button>
+    <div class="clip-row">
+      <input class="clip-inp" id="clipPaste" type="text" placeholder="Paste here to send to PC" autocomplete="off" autocapitalize="off">
+      <button class="clip-send" id="bClipSend">Send</button>
+    </div>
+    <div class="clip-stat" id="clipStatus" aria-live="polite"></div>
+  </div>
+
+  <div class="dr-foot">
+    <button class="disc-btn" id="bDisc">Disconnect</button>
+  </div>
+</aside>
+
+<!-- Silent Auto-Reconnect Pill -->
+<div id="recon" role="status" aria-live="polite">
+  <span class="spin"></span>
+  <span id="reconTxt">Reconnecting…</span>
+  <button class="recon-btn" id="bCancelRecon">Cancel</button>
+</div>
+
+<!-- Connection Lobby & Waiting-for-Approval Sheet -->
+<div id="lobby">
+  <div class="sheet">
+    <img class="sheet-ico" src="/icon-192.png" alt="Second Screen">
+    <div class="s-title">Second Screen</div>
+    <div class="s-sub">Extend your Windows display to this screen</div>
+    <div class="hw-line"><span class="hw-dot"></span><span id="hwTag">Display</span></div>
+
+    <div id="lobbyForm">
+      <div class="form">
+        <div>
+          <div class="lbl">Display Name</div>
+          <input class="inp" id="iName" maxlength="24" placeholder="My Display" autocomplete="off">
+        </div>
+        <div id="pinRow">
+          <div class="lbl">Room Code</div>
+          <div class="pin-boxes">
+            <input class="pbox" maxlength="1" inputmode="numeric" autocomplete="off" aria-label="Room Code digit 1">
+            <input class="pbox" maxlength="1" inputmode="numeric" autocomplete="off" aria-label="Room Code digit 2">
+            <input class="pbox" maxlength="1" inputmode="numeric" autocomplete="off" aria-label="Room Code digit 3">
+            <input class="pbox" maxlength="1" inputmode="numeric" autocomplete="off" aria-label="Room Code digit 4">
+          </div>
+        </div>
+      </div>
+      <div class="btn-stack">
+        <button class="cta" id="bGo">Connect</button>
+        <button class="cta sec" id="bReqPair">Request Access on PC</button>
+        <button class="link-btn" id="bTogglePin" style="display:none">Enter Room Code</button>
+      </div>
+    </div>
+
+    <div id="pairWait" aria-live="polite">
+      <div class="pw-title">Waiting for Approval</div>
+      <div class="pw-code" id="pairCodeVal">----</div>
+      <div class="pw-sub">Confirm this code on your PC and click Approve.</div>
+      <div class="pw-wait-row"><span class="spin"></span><span>Waiting for PC…</span></div>
+      <button class="cta sec" id="bCancelPair">Cancel</button>
+    </div>
+
+    <div class="err" id="err" role="alert"></div>
+  </div>
+</div>
+
+<input id="kbProxy" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Keyboard Input">
+
+<script>
+const $=id=>document.getElementById(id);
+const stage=$('stage'), cv=$('cv'), ctx=cv.getContext('2d',{alpha:false,desynchronized:true});
+const vid=$('vid'), keepAliveVid=$('keepAliveVid'), curSvg=$('curSvg');
+const qs=new URLSearchParams(location.search);
+const urlToken=qs.get('token')||'';
+
+// Mandatory iOS 17.1+ ManagedMediaSource gate (S100/S101)
+const MSE_CTOR=window.ManagedMediaSource||window.MediaSource||null;
+vid.disableRemotePlayback=true;
+keepAliveVid.disableRemotePlayback=true;
+
+// Hardware capability detection
+const ua=navigator.userAgent||'';
+const isTvPath=/^\/tv\/?$/i.test(location.pathname||'');
+const isTV=isTvPath||/TV|AFT|BRAVIA|SmartTV|Android.*TV|M5621|Web0S|Tizen|CrKey/i.test(ua);
+const isIPad=/iPad/i.test(ua)||(/Macintosh/i.test(ua)&&navigator.maxTouchPoints>1);
+const isPhone=/iPhone|Mobile/i.test(ua)&&!isIPad&&!isTV;
+const formFactor=qs.get('form')||(isTV?'tv':(isPhone?'phone':(navigator.maxTouchPoints>0?'tablet':'desktop')));
+const detFps=Math.max(30,Math.min(120,parseInt(qs.get('fps')||'60',10)||60));
+const canWebCodecs=(typeof VideoDecoder==='function')&&window.isSecureContext;
+const canMse=!!(MSE_CTOR&&MSE_CTOR.isTypeSupported('video/mp4; codecs="avc1.42E01E"'));
+const canFullscreen=!!(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen);
+
+// Strict Proportional Initial Viewport Resolution (REQ-02, §6.4)
+// Uses actual innerWidth x innerHeight (never screen.width), DPR-aware logical scale, exact aspect ratio preserved
+function computeInitialDims(){
+  const ew=parseInt(qs.get('w')||'0',10);
+  const eh=parseInt(qs.get('h')||'0',10);
+  let rw, rh, maxLong;
+  if(ew>0&&eh>0){
+    rw=ew; rh=eh; maxLong=2560;
+  }else{
+    const vw=Math.max(320,window.innerWidth||1280);
+    const vh=Math.max(320,window.innerHeight||720);
+    const scale=isTV?1:Math.min(window.devicePixelRatio||1,1.5);
+    rw=vw*scale; rh=vh*scale; maxLong=1920;
+  }
+  const longE=Math.max(rw,rh);
+  if(longE>maxLong){const f=maxLong/longE; rw*=f; rh*=f;}
+  const shortE=Math.min(rw,rh);
+  const minShort=ew>0&&eh>0?480:640;
+  if(shortE<minShort){
+    const f=minShort/Math.max(1,shortE);
+    rw*=f; rh*=f;
+  }
+  if(rw>2560){const f=2560/rw; rw*=f; rh*=f;}
+  if(rh>2160){const f=2160/rh; rw*=f; rh*=f;}
+  const w=Math.max(480,Math.min(2560,Math.round(rw/2)*2));
+  const h=Math.max(480,Math.min(2160,Math.round(rh/2)*2));
+  return {w,h};
+}
+
+function guessName(){
+  if(qs.get('name'))return qs.get('name');
+  if(isIPad)return 'iPad';
+  if(isTV)return 'Smart TV';
+  if(/SM-T|SM-X/i.test(ua))return 'Galaxy Tab';
+  if(/Android/i.test(ua))return isPhone?'Android Phone':'Android Tablet';
+  if(/iPhone/i.test(ua))return 'iPhone';
+  if(/Mac/i.test(ua))return 'Mac Display';
+  return 'External Display';
+}
+
+const initDims=computeInitialDims();
+let detW=initDims.w, detH=initDims.h;
+const niceForm=isIPad?'iPad':(formFactor==='tv'?'Smart TV':(formFactor==='phone'?'Phone':(formFactor==='tablet'?'Tablet':'Display')));
+$('iName').value=guessName();
+$('hwTag').textContent=`${niceForm} · ${detW} × ${detH}`;
+
+// Configure Lobby Flow (QR vs Smart TV vs Manual Code)
+let tvPinShown=false;
+function configureLobbyMode(){
+  if(urlToken){
+    $('pinRow').style.display='none';
+    $('bReqPair').style.display='none';
+    $('bTogglePin').style.display='none';
+    $('bGo').style.display='';
+  }else if(isTV){
+    $('pinRow').style.display=tvPinShown?'':'none';
+    $('bGo').style.display=tvPinShown?'':'none';
+    $('bReqPair').textContent='Request Access';
+    $('bReqPair').className=tvPinShown?'cta sec':'cta';
+    $('bTogglePin').style.display=tvPinShown?'none':'';
+    $('bTogglePin').textContent='Enter Room Code';
+  }else{
+    $('pinRow').style.display='';
+    $('bGo').style.display='';
+    $('bReqPair').textContent='Request Access on PC';
+    $('bReqPair').className='cta sec';
+    $('bTogglePin').style.display='none';
+  }
+}
+configureLobbyMode();
+
+// 4-Box Room Code Input
+const pinEls=Array.from(document.querySelectorAll('.pbox'));
+function getPin(){return pinEls.map(x=>x.value.trim()).join('');}
+function clearPin(){pinEls.forEach(x=>x.value='');}
+pinEls.forEach((el,idx)=>{
+  el.oninput=()=>{
+    el.value=el.value.replace(/\D/g,'').slice(-1);
+    if(el.value&&idx<3)pinEls[idx+1].focus();
+    if(getPin().length===4)connect(false);
+  };
+  el.onkeydown=e=>{
+    if(e.key==='Backspace'&&!el.value&&idx>0)pinEls[idx-1].focus();
+    if(e.key==='Enter')connect(false);
+  };
+  el.onpaste=e=>{
+    const p=(e.clipboardData?.getData('text')||'').replace(/\D/g,'').slice(0,4);
+    if(p.length){e.preventDefault();p.split('').forEach((c,i)=>{if(pinEls[i])pinEls[i].value=c;});if(p.length===4)connect(false);}
+  };
+});
+
+// Plain-HTTP Delta-mode silent looping keepalive MP4 (16x16 H.264 Baseline I_PCM, verified 0 CSP violations via blob:)
+const KEEPALIVE_MP4_B64='AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAJlbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAA+gAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAfF0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAA+gAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAGNbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAD6AAAA+hVxAAAAAAAJmhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlbwAAAAE/bWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAAA/3N0YmwAAACDc3RzZAAAAAAAAAABAAAAc2F2YzEAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAEAAQAEgAAABIAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY//8AAAAdYXZjQwFCwAr/4QAGZ0LACvuIAQAEaM44gAAAABhzdHRzAAAAAAAAAAEAAAABAAAD6AAAABRzdHNzAAAAAAAAAAEAAAABAAAAHHN0c2MAAAAAAAAAAQAAAAEAAAABAAAAAQAAABhzdHN6AAAAAAAAAAAAAAABAAABigAAABRzdGNvAAAAAAAAAAEAAAKNAAABkm1kYXQAAAGGZbhAhoAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
+let keepAliveUrl='';
+function ensureKeepAliveSrc(){
+  if(keepAliveUrl)return;
+  try{
+    const bin=atob(KEEPALIVE_MP4_B64);
+    const u8=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+    keepAliveUrl=URL.createObjectURL(new Blob([u8],{type:'video/mp4'}));
+    keepAliveVid.src=keepAliveUrl;
+  }catch(_){}
+}
+function startDeltaKeepAlive(){
+  if(window.isSecureContext&&wakeLock)return;
+  ensureKeepAliveSrc();
+  if(keepAliveUrl&&keepAliveVid.paused){keepAliveVid.play().catch(()=>{});}
+}
+function stopDeltaKeepAlive(){
+  if(!keepAliveVid.paused){try{keepAliveVid.pause();}catch(_){}}
+}
+function acquireWakeLock(){
+  if(window.isSecureContext&&navigator.wakeLock&&!wakeLock){
+    navigator.wakeLock.request('screen').then(w=>{
+      wakeLock=w;
+      w.addEventListener('release',()=>{if(wakeLock===w)wakeLock=null;});
+    }).catch(()=>{});
+  }
+}
+function releaseWakeLock(){
+  stopDeltaKeepAlive();
+  if(wakeLock){wakeLock.release().catch(()=>{});wakeLock=null;}
+}
+
+// Approved error fallback copy (§5.3 C)
+const ERR_COPY={
+  PIN_REQUIRED:'Incorrect code. Check the 4-digit code on your PC.',
+  RATE_LIMIT:'Too many incorrect codes. A new code is now shown on your PC.',
+  DECLINED:'Connection declined on PC.',
+  PAIR_TIMEOUT:'Approval timed out. Try again.',
+  PAIR_RATE_LIMIT:'Too many pairing requests. Wait a moment and try again.',
+  PAIR_BUSY:'Too many pairing requests are waiting on your PC. Try again.',
+  NO_DRIVER:"Virtual display driver isn't installed. Click Install Driver on your PC.",
+  FULL:'All 3 display slots are in use. Disconnect one on your PC first.',
+  VDA_FAIL:"Couldn't start the virtual display. Disconnect and try again."
+};
+const FATAL_CODES=new Set(Object.keys(ERR_COPY));
+
+// State
+let ws=null, wakeLock=null, touchMode='touch', audioOn=false;
+let codecPref=(qs.get('codec')||'auto').toLowerCase();
+if(codecPref!=='auto'&&codecPref!=='h264'&&codecPref!=='delta')codecPref='auto';
+let framesRx=0, fpsCount=0, lastFpsTs=performance.now(), liveFps=0, lastDecMs=0;
+let lastDrawnFid=0, avcCodec='avc1.42E01E';
+let mse=null, sb=null, mseQueue=[], mseGen=0, mseFailCount=0, lastFmp4Init=null, mseNeedKey=false, lastKfReqTs=0;
+let vdec=null, vdecCodec='', vdecNeedKey=true;
+let streamW=detW, streamH=detH, currentSlot=1, currentOrientDeg=0;
+let wasReady=false, userClosed=false, pairWaiting=false, resumeToken='';
+let reconTries=0, reconTimer=0;
+const RECON_DELAYS=[1000,1500,2500,4000,6000];
+let baseOrientAngle=null, orientTimer=0;
+let curX=0, curY=0, curVis=false;
+let handleFadeTimer=0, drawerOpen=false, lastHostClip='', clipStatTimer=0;
+
+// Web Audio IMA-ADPCM Decoder (muted autoplay-safe start; created only inside user Sound tap)
+let audioCtx=null, nextAudioTime=0;
+const STEP_T=[7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,80,88,97,107,118,130,143,157,173,190,209,230,253,279,307,337,371,408,449,494,544,598,658,724,796,876,963,1060,1166,1282,1411,1552,1707,1878,2066,2272,2499,2749,3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,8630,9493,10442,11487,12635,13899,15289,16818,18500,20350,22385,24623,27086,29794,32767];
+const IDX_T=[-1,-1,-1,-1,2,4,6,8,-1,-1,-1,-1,2,4,6,8];
+function ensureAudioCtx(){
+  if(!audioCtx){audioCtx=new(window.AudioContext||window.webkitAudioContext)();nextAudioTime=audioCtx.currentTime;}
+  if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});
+}
+function decodeAdpcm(dv,buf){
+  if(!audioOn||!audioCtx||audioCtx.state!=='running'||buf.byteLength<16)return;
+  const rate=dv.getUint16(5,true);
+  if(rate<8000||rate>192000)return;
+  let pL=dv.getInt16(8,true), iL=dv.getUint8(10);
+  let pR=dv.getInt16(11,true), iR=dv.getUint8(13);
+  const n=dv.getUint16(14,true);
+  if(!n||16+n>buf.byteLength)return;
+  const ab=audioCtx.createBuffer(2,n,rate), cL=ab.getChannelData(0), cR=ab.getChannelData(1);
+  const u8=new Uint8Array(buf,16,n);
+  const stepNib=(nib,st)=>{
+    const step=STEP_T[st.i]; let d=step>>3;
+    if(nib&4)d+=step; if(nib&2)d+=(step>>1); if(nib&1)d+=(step>>2);
+    st.p=(nib&8)?(st.p-d):(st.p+d);
+    if(st.p>32767)st.p=32767; else if(st.p<-32768)st.p=-32768;
+    st.i=Math.max(0,Math.min(88,st.i+IDX_T[nib]));
+    return st.p/32768;
+  };
+  const sL={p:pL,i:iL}, sR={p:pR,i:iR};
+  for(let i=0;i<n;i++){const b=u8[i];cL[i]=stepNib(b&0x0F,sL);cR[i]=stepNib((b>>4)&0x0F,sR);}
+  const src=audioCtx.createBufferSource();src.buffer=ab;src.connect(audioCtx.destination);
+  const now=audioCtx.currentTime;
+  if(nextAudioTime<now||nextAudioTime-now>0.15)nextAudioTime=now+0.02;
+  src.start(nextAudioTime);nextAudioTime+=ab.duration;
+}
+
+// Drawer & Edge Handle UI Sync
+function modeLabel(){
+  return codecPref==='h264'?'Smooth':(codecPref==='delta'?'Crisp':'Auto');
+}
+function syncDrawerState(){
+  $('dTitle').textContent=`Display ${currentSlot}`;
+  $('dSub').textContent=`${streamW} × ${streamH} · ${modeLabel()}`;
+  $('rotSub').textContent=`${currentOrientDeg}°`;
+  $('modeSub').textContent=modeLabel();
+  const tOn=touchMode==='touch';
+  $('bTouch').classList.toggle('on',tOn);
+  $('touchSub').textContent=tOn?'On':'View Only';
+  $('bAudio').classList.toggle('on',audioOn);
+  $('audioSub').textContent=audioOn?'On':'Off';
+  const fsOn=!!(document.fullscreenElement||document.webkitFullscreenElement);
+  $('bFs').classList.toggle('on',fsOn);
+  $('bFs').disabled=!canFullscreen;
+  $('fsSub').textContent=canFullscreen?(fsOn?'On':'Off'):'Unavailable';
+}
+syncDrawerState();
+
+function wakeEdgeHandle(){
+  const eh=$('edgeHandle');
+  eh.style.display='flex';
+  eh.classList.remove('hidden');
+  eh.classList.add('awake');
+  clearTimeout(handleFadeTimer);
+  handleFadeTimer=setTimeout(()=>eh.classList.remove('awake'),3000);
+}
+
+function hideEdgeHandle(){
+  clearTimeout(handleFadeTimer);
+  const eh=$('edgeHandle');
+  eh.classList.remove('awake','hidden');
+  eh.style.display='none';
+}
+
+function setDrawerOpen(open,keepFocus){
+  drawerOpen=!!open;
+  $('drawer').classList.toggle('open',drawerOpen);
+  $('drawerScrim').classList.toggle('open',drawerOpen);
+  const isLive=wasReady&&$('lobby').classList.contains('hide');
+  if(drawerOpen){
+    $('edgeHandle').classList.add('hidden');
+    syncDrawerState();
+    if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'clip_get'}));
+    const first=$('bFs').disabled?$('bRot'):$('bFs');
+    setTimeout(()=>{try{first.focus();}catch(_){}},60);
+  }else if(isLive){
+    wakeEdgeHandle();
+    if(!keepFocus){try{stage.focus({preventScroll:true});}catch(_){}}
+  }else{
+    hideEdgeHandle();
+  }
+}
+
+function showClipStatus(msg,isOk){
+  const el=$('clipStatus');
+  el.textContent=msg;
+  el.classList.toggle('ok',!!isOk);
+  clearTimeout(clipStatTimer);
+  clipStatTimer=setTimeout(()=>{el.textContent='';el.classList.remove('ok');},2400);
+}
+
+function showPairWait(code){
+  pairWaiting=true;
+  $('pairCodeVal').textContent=code||'----';
+  $('lobbyForm').style.display='none';
+  $('pairWait').classList.add('show');
+  $('err').textContent='';
+  setTimeout(()=>{try{$('bCancelPair').focus();}catch(_){}},40);
+}
+function hidePairWait(){
+  pairWaiting=false;
+  $('pairWait').classList.remove('show');
+  $('lobbyForm').style.display='';
+}
+
+function sendAck(fid,decMs){
+  if(!fid||!ws||ws.readyState!==1)return;
+  const b=new ArrayBuffer(7),dv=new DataView(b);
+  dv.setUint8(0,0x20);dv.setUint32(1,fid,true);dv.setUint16(5,Math.min(65535,Math.round(decMs)),true);
+  ws.send(b);
+}
+
+// Cached letterbox-compensated coordinate projection (0 layout reflows during streaming/120Hz touch)
+let cachedFrameRect=null, activeSurface='canvas';
+let deltaQueue=[], deltaBusy=false;
+function invalidateFrameRect(){cachedFrameRect=null;}
+function setActiveSurface(kind){
+  if(activeSurface===kind)return;
+  activeSurface=kind;
+  if(kind==='video'){vid.style.display='block';cv.style.display='none';}
+  else{vid.style.display='none';cv.style.display='block';}
+}
+function primeVideoUnderCanvas(){
+  // Let <video> decode its first IDR frame underneath <canvas> so Delta->MSE never flashes black
+  if(vid.style.display!=='block')vid.style.display='block';
+}
+function revealVideoIfReady(){
+  if(mse&&vid.readyState>=2&&vid.videoWidth>0){
+    setActiveSurface('video');
+    mseFailCount=0;
+    stopDeltaKeepAlive();
+  }
+}
+function getRenderedFrameRect(){
+  if(cachedFrameRect)return cachedFrameRect;
+  const sr=stage.getBoundingClientRect();
+  if(!streamW||!streamH)return sr;
+  const sRatio=sr.width/Math.max(1,sr.height), fRatio=streamW/Math.max(1,streamH);
+  let rw=sr.width, rh=sr.height, rx=sr.left, ry=sr.top;
+  if(sRatio>fRatio){rw=sr.height*fRatio;rx=sr.left+(sr.width-rw)/2;}
+  else{rh=sr.width/fRatio;ry=sr.top+(sr.height-rh)/2;}
+  cachedFrameRect={left:rx,top:ry,width:Math.max(1,rw),height:Math.max(1,rh)};
+  return cachedFrameRect;
+}
+function normPoint(cx,cy){
+  const r=getRenderedFrameRect();
+  return [
+    Math.max(0,Math.min(1,(cx-r.left)/r.width)),
+    Math.max(0,Math.min(1,(cy-r.top)/r.height))
+  ];
+}
+function renderCursorOverlay(){
+  if(!curVis||!streamW||!streamH){curSvg.style.display='none';return;}
+  const r=getRenderedFrameRect();
+  const px=r.left+(curX/streamW)*r.width;
+  const py=r.top+(curY/streamH)*r.height;
+  curSvg.style.display='block';
+  curSvg.style.transform=`translate3d(${(px-3).toFixed(1)}px,${(py-2).toFixed(1)}px,0)`;
+}
+function handleCursorPacket(buf){
+  if(buf.byteLength<6)return;
+  const dv=new DataView(buf);
+  curX=dv.getUint16(1,true);
+  curY=dv.getUint16(3,true);
+  curVis=dv.getUint8(5)===1;
+  renderCursorOverlay();
+}
+
+function tickFps(){
+  const now=performance.now();
+  if(now-lastFpsTs>=1000){
+    liveFps=Math.round(fpsCount*1000/(now-lastFpsTs));
+    fpsCount=0;lastFpsTs=now;
+  }
+}
+
+// Primary Universal Renderer: Serial-Queued Dirty-Tile Delta Canvas (0x02)
+// Serializes decode so slow ARM tablets never pile up overlapping createImageBitmap bursts,
+// and drops superseded queued frames safely when a full-screen frame arrives.
+function isFullDeltaPacket(buf){
+  if(buf.byteLength<31)return false;
+  const dv=new DataView(buf);
+  const fw=dv.getUint16(13,true), fh=dv.getUint16(15,true), cnt=dv.getUint16(17,true);
+  if(cnt===1)return dv.getUint16(19,true)===0&&dv.getUint16(21,true)===0&&dv.getUint16(23,true)===fw&&dv.getUint16(25,true)===fh;
+  if(cnt<=4){
+    let area=0, off=19;
+    for(let i=0;i<cnt&&off+12<=buf.byteLength;i++){
+      area+=dv.getUint16(off+4,true)*dv.getUint16(off+6,true);
+      off+=12+dv.getUint32(off+8,true);
+    }
+    return area>=fw*fh;
+  }
+  return false;
+}
+function enqueueDeltaFrame(buf){
+  if(deltaQueue.length>0&&isFullDeltaPacket(buf))deltaQueue.length=0;
+  deltaQueue.push(buf);
+  if(!deltaBusy)drainDeltaQueue();
+}
+async function drainDeltaQueue(){
+  deltaBusy=true;
+  try{
+    while(deltaQueue.length>0){
+      const buf=deltaQueue.shift();
+      await handleDeltaFrame(buf);
+    }
+  }finally{deltaBusy=false;}
+}
+async function handleDeltaFrame(buf){
+  const t0=performance.now();
+  const dv=new DataView(buf);
+  const fid=dv.getUint32(1,true);
+  const fw=dv.getUint16(13,true), fh=dv.getUint16(15,true), cnt=dv.getUint16(17,true);
+  if(fw>0&&fh>0&&(fw!==streamW||fh!==streamH)){
+    streamW=fw;streamH=fh;
+    invalidateFrameRect();
+    syncDrawerState();
+    renderCursorOverlay();
+  }
+  if(cv.width!==fw||cv.height!==fh){cv.width=fw;cv.height=fh;invalidateFrameRect();}
+  let off=19;
+  const tasks=[];
+  for(let i=0;i<cnt;i++){
+    const x=dv.getUint16(off,true), y=dv.getUint16(off+2,true), w=dv.getUint16(off+4,true), h=dv.getUint16(off+6,true), len=dv.getUint32(off+8,true);
+    off+=12;
+    const blob=new Blob([new Uint8Array(buf,off,len)],{type:'image/jpeg'});
+    off+=len;
+    tasks.push(createImageBitmap(blob).then(bm=>({x,y,w,h,bm})));
+  }
+  let decoded;
+  try{decoded=await Promise.all(tasks);}catch(_){sendAck(fid,performance.now()-t0);return;}
+  if(fid<lastDrawnFid){
+    for(let i=0;i<decoded.length;i++)decoded[i].bm.close();
+    return;
+  }
+  lastDrawnFid=fid;
+  for(let i=0;i<decoded.length;i++){const d=decoded[i];ctx.drawImage(d.bm,d.x,d.y,d.w,d.h);d.bm.close();}
+  // Switch from <video> to <canvas> ONLY AFTER fresh crisp RGB tiles are painted (zero stale-canvas flash!)
+  if(mse){resetMse();lastFmp4Init=null;mseNeedKey=false;}
+  if(activeSurface!=='canvas'){setActiveSurface('canvas');startDeltaKeepAlive();}
+  const decMs=performance.now()-t0;
+  lastDecMs=decMs;framesRx++;fpsCount++;
+  sendAck(fid,decMs);
+  tickFps();
+}
+
+// Race-Free MSE / ManagedMediaSource Pipeline (hard-seek live-edge <= 120 ms, automatic Delta fallback)
+function resetMse(){
+  mseGen++;
+  mseQueue.length=0;
+  if(sb){try{sb.onupdateend=null;sb.onerror=null;}catch(_){} sb=null;}
+  if(mse){
+    try{mse.onsourceopen=null;}catch(_){}
+    try{vid.pause();}catch(_){}
+    try{if(vid.src&&vid.src.startsWith('blob:'))URL.revokeObjectURL(vid.src);}catch(_){}
+    try{vid.removeAttribute('src');vid.load();}catch(_){}
+    mse=null;
+  }
+}
+
+function resetWebCodecs(){
+  if(vdec){try{vdec.close();}catch(_){} vdec=null;}
+  vdecCodec='';vdecNeedKey=true;
+}
+
+function requestKeyFrameThrottled(){
+  const now=performance.now();
+  if(ws&&ws.readyState===1&&now-lastKfReqTs>=250){
+    lastKfReqTs=now;
+    ws.send(JSON.stringify({type:'keyframe'}));
+  }
+}
+
+function handleMseError(){
+  mseFailCount++;
+  mseNeedKey=true;
+  resetMse();
+  if(mseFailCount>=3&&ws&&ws.readyState===1){
+    // Automatic fallback to universal Dirty-Tile Delta Canvas (REQ-01)
+    lastFmp4Init=null;mseNeedKey=false;
+    codecPref='delta';
+    syncDrawerState();
+    ws.send(JSON.stringify({type:'codec',codec:'delta'}));
+  }else{
+    requestKeyFrameThrottled();
+  }
+}
+
+function openMsePipeline(){
+  if(!MSE_CTOR){handleMseError();return;}
+  resetMse();
+  const gen=mseGen;
+  const m=new MSE_CTOR();
+  mse=m;
+  vid.disableRemotePlayback=true;
+  vid.muted=true;
+  if(window.ManagedMediaSource)vid.srcObject=null;
+  const objUrl=URL.createObjectURL(m);
+  vid.src=objUrl;
+  const mime=`video/mp4; codecs="${avcCodec}"`;
+  const chosenMime=MSE_CTOR.isTypeSupported(mime)?mime:'video/mp4; codecs="avc1.42E01E"';
+  m.onsourceopen=()=>{
+    if(gen!==mseGen||mse!==m)return;
+    try{
+      const b=m.addSourceBuffer(chosenMime);
+      b.mode='sequence';
+      b.onupdateend=()=>{if(gen===mseGen)onMseUpdateEnd();};
+      b.onerror=()=>{if(gen===mseGen)handleMseError();};
+      sb=b;
+      flushMse();
+    }catch(_){if(gen===mseGen)handleMseError();}
+  };
+  vid.play().catch(()=>{});
+}
+
+function onMseUpdateEnd(){
+  if(sb&&!sb.updating&&vid.buffered.length>0){
+    const start=vid.buffered.start(0);
+    const end=vid.buffered.end(vid.buffered.length-1);
+    const lag=end-vid.currentTime;
+    if(vid.currentTime<start||lag<-0.02){
+      try{vid.currentTime=Math.max(start,end-0.016);vid.playbackRate=1.0;}catch(_){}
+    }else if(lag>0.075){
+      try{vid.currentTime=Math.max(start,end-0.016);vid.playbackRate=1.0;}catch(_){}
+    }else if(lag>0.028){
+      if(vid.playbackRate!==1.12)vid.playbackRate=1.12;
+    }else if(vid.playbackRate!==1.0){
+      vid.playbackRate=1.0;
+    }
+    if(end-start>3.0){
+      const trimTo=Math.min(end-1.5,Math.max(start,vid.currentTime-0.25));
+      if(trimTo>start+0.25){
+        try{sb.remove(start,trimTo);return;}catch(_){}
+      }
+    }
+    if(vid.paused)vid.play().catch(()=>{});
+    revealVideoIfReady();
+  }
+  flushMse();
+}
+
+function flushMse(){
+  if(!sb||sb.updating||mseQueue.length===0)return;
+  try{
+    if(mseQueue.length>3){
+      const initIdx=mseQueue.findIndex(x=>x.isInit);
+      const initItem=initIdx>=0?mseQueue[initIdx]:null;
+      let keyIdx=-1;
+      for(let i=mseQueue.length-1;i>initIdx;i--){if(mseQueue[i].isKey){keyIdx=i;break;}}
+      const tail=keyIdx>=0?mseQueue.slice(keyIdx):mseQueue.slice(-1);
+      mseQueue=initItem?[initItem,...tail.filter(x=>!x.isInit)]:tail;
+      if(keyIdx<0)requestKeyFrameThrottled();
+    }
+    const item=mseQueue.shift();
+    sb.appendBuffer(item.seg);
+    if(vid.paused)vid.play().catch(()=>{});
+  }catch(_){handleMseError();}
+}
+
+vid.onerror=()=>{if(mse)handleMseError();};
+vid.onloadeddata=revealVideoIfReady;
+vid.onplaying=revealVideoIfReady;
+vid.onwaiting=()=>{
+  if(mse&&vid.buffered.length>0){
+    const end=vid.buffered.end(vid.buffered.length-1);
+    if(end-vid.currentTime>0.065){try{vid.currentTime=Math.max(vid.buffered.start(0),end-0.016);}catch(_){}}
+  }
+};
+
+function handleMseChunk(buf){
+  const dv=new DataView(buf), fid=dv.getUint32(1,true), flags=dv.getUint8(13);
+  const seg=new Uint8Array(buf,14);
+  primeVideoUnderCanvas();
+  if(flags===2||fid===0){
+    lastFmp4Init=seg.slice();
+    mseNeedKey=true;
+    openMsePipeline();
+    mseQueue.push({seg:lastFmp4Init,isInit:true,isKey:true});
+    flushMse();
+    return;
+  }
+  const isKey=flags===1;
+  if(!mse){
+    if(!lastFmp4Init){
+      requestKeyFrameThrottled();
+      sendAck(fid,1);
+      return;
+    }
+    if(!isKey){
+      mseNeedKey=true;
+      requestKeyFrameThrottled();
+      sendAck(fid,1);
+      return;
+    }
+    mseNeedKey=false;
+    openMsePipeline();
+    mseQueue.push({seg:lastFmp4Init,isInit:true,isKey:true});
+  }else if(mseNeedKey){
+    if(!isKey){
+      requestKeyFrameThrottled();
+      sendAck(fid,1);
+      return;
+    }
+    mseNeedKey=false;
+  }
+  mseQueue.push({seg,isInit:false,isKey});
+  flushMse();
+  revealVideoIfReady();
+  framesRx++;fpsCount++;
+  const lagMs=(vid.buffered.length>0)?Math.max(0,(vid.buffered.end(vid.buffered.length-1)-vid.currentTime)*1000):2;
+  lastDecMs=lagMs;
+  sendAck(fid,lagMs);
+  tickFps();
+}
+
+function handleWebCodecsChunk(buf){
+  const dv=new DataView(buf), fid=dv.getUint32(1,true), isKey=dv.getUint8(13)===1;
+  const data=new Uint8Array(buf,14);
+  setActiveSurface('canvas');
+  if(!vdec||vdecCodec!==avcCodec){
+    try{if(vdec)vdec.close();}catch(_){}
+    vdecCodec=avcCodec;
+    vdecNeedKey=true;
+    vdec=new VideoDecoder({
+      output:frame=>{
+        const fw=frame.displayWidth, fh=frame.displayHeight;
+        if(fw>0&&fh>0&&(fw!==streamW||fh!==streamH)){streamW=fw;streamH=fh;invalidateFrameRect();syncDrawerState();renderCursorOverlay();}
+        if(cv.width!==fw||cv.height!==fh){cv.width=fw;cv.height=fh;invalidateFrameRect();}
+        ctx.drawImage(frame,0,0);frame.close();
+      },
+      error:()=>{vdec=null;vdecNeedKey=true;}
+    });
+    vdec.configure({codec:avcCodec,optimizeForLatency:true,hardwareAcceleration:'prefer-hardware'});
+  }
+  if(vdecNeedKey&&!isKey){
+    requestKeyFrameThrottled();
+    sendAck(fid,1);
+    return;
+  }
+  if(!isKey&&vdec.decodeQueueSize>2){sendAck(fid,4);return;}
+  vdecNeedKey=false;
+  try{vdec.decode(new EncodedVideoChunk({type:isKey?'key':'delta',timestamp:performance.now()*1000,data}));}catch(_){vdecNeedKey=true;}
+  framesRx++;fpsCount++;sendAck(fid,1);tickFps();
+}
+
+window.__secondScreenMetrics=()=>({
+  connected:!!(ws&&ws.readyState===1),
+  framesRx,liveFps,width:streamW,height:streamH,decMs:lastDecMs,
+  avcCodec,mode:codecPref,orient:currentOrientDeg,slot:currentSlot,
+  isSecureContext:!!window.isSecureContext
+});
+
+function closeWsQuiet(){
+  if(ws&&(ws.readyState===0||ws.readyState===1)){
+    const prev=ws;
+    prev.onopen=null;prev.onmessage=null;prev.onclose=null;prev.onerror=null;
+    try{prev.close();}catch(_){}
+    ws=null;
+  }
+}
+
+function buildClientPayload(type,isReconnect){
+  const dims=computeInitialDims();
+  detW=dims.w; detH=dims.h;
+  $('hwTag').textContent=`${niceForm} · ${detW} × ${detH}`;
+  const base={
+    type,
+    name:$('iName').value.trim()||'External Display',
+    form:formFactor,width:detW,height:detH,fps:detFps,
+    webcodecs:canWebCodecs,mse:canMse,codec:codecPref
+  };
+  if(type==='hello'){
+    base.token=urlToken;
+    base.pin=getPin();
+    if(isReconnect&&resumeToken)base.resume_token=resumeToken;
+  }
+  return base;
+}
+
+function openSessionSocket(mode,isReconnect){
+  clearTimeout(reconTimer);
+  closeWsQuiet();
+  $('err').textContent='';
+  $('bGo').disabled=true;
+  $('bReqPair').disabled=true;
+  userClosed=false;
+  lastDrawnFid=0;
+  deltaQueue.length=0;
+  mseFailCount=0;
+  lastFmp4Init=null;
+  mseNeedKey=false;
+  baseOrientAngle=null;
+  resetMse();
+  resetWebCodecs();
+  // Prime plain-HTTP keepalive inside explicit user gesture
+  if(!isReconnect)ensureKeepAliveSrc();
+
+  const proto=location.protocol==='https:'?'wss':'ws';
+  const sock=new WebSocket(`${proto}://${location.host}/ws/display`);
+  ws=sock;
+  sock.binaryType='arraybuffer';
+  sock.onopen=()=>{
+    if(ws!==sock)return;
+    sock.send(JSON.stringify(buildClientPayload(mode==='pair'?'pair_request':'hello',!!isReconnect)));
+  };
+  sock.onmessage=e=>{
+    if(ws!==sock)return;
+    if(typeof e.data==='string'){
+      let m;
+      try{m=JSON.parse(e.data);}catch(_){return;}
+      if(m.type==='pair_pending'){
+        $('bGo').disabled=false;$('bReqPair').disabled=false;
+        showPairWait(m.code||'----');
+        return;
+      }
+      if(m.type==='pair_approved'){
+        return;
+      }
+      if(m.type==='error'){
+        const code=m.code||'';
+        const msg=m.message||ERR_COPY[code]||'Connection failed.';
+        $('bGo').disabled=false;$('bReqPair').disabled=false;
+        hidePairWait();
+        if(FATAL_CODES.has(code)){
+          wasReady=false;resumeToken='';reconTries=0;userClosed=true;
+        }
+        $('recon').classList.remove('show');
+        $('lobby').classList.remove('hide');
+        setDrawerOpen(false,true);
+        hideEdgeHandle();
+        releaseWakeLock();
+        if(code==='PIN_REQUIRED'||code==='RATE_LIMIT'){
+          clearPin();
+          if($('pinRow').style.display!=='none'){setTimeout(()=>{try{pinEls[0].focus();}catch(_){}},40);}
+        }
+        $('err').textContent=msg;
+        return;
+      }
+      if(m.type==='ready'){
+        $('bGo').disabled=false;$('bReqPair').disabled=false;
+        hidePairWait();
+        wasReady=true;reconTries=0;lastDrawnFid=0;
+        lastFmp4Init=null;mseNeedKey=false;
+        resetWebCodecs();
+        if(m.codec==='delta'){
+          resetMse();
+          setActiveSurface('canvas');
+          startDeltaKeepAlive();
+        }
+        if(m.resume_token)resumeToken=m.resume_token;
+        if(typeof m.slot==='number'&&m.slot>0)currentSlot=m.slot;
+        if(typeof m.width==='number'&&m.width>0)streamW=m.width;
+        if(typeof m.height==='number'&&m.height>0)streamH=m.height;
+        invalidateFrameRect();
+        if(typeof m.orient==='number')currentOrientDeg=((m.orient%360)+360)%360;
+        if(baseOrientAngle===null)baseOrientAngle=getScreenAngle();
+        $('recon').classList.remove('show');
+        $('lobby').classList.add('hide');
+        syncDrawerState();
+        wakeEdgeHandle();
+        renderCursorOverlay();
+        if(audioOn)sock.send(JSON.stringify({type:'audio',enabled:true}));
+        acquireWakeLock();
+        return;
+      }
+      if(m.type==='codec_config'){
+        if(m.avc)avcCodec=m.avc;
+        if(m.stream==='delta'){
+          // Snapshot live <video> onto <canvas> so settling to Delta never flashes a stale old frame
+          if(mse&&vid.readyState>=2&&vid.videoWidth>0){
+            try{
+              if(cv.width!==streamW||cv.height!==streamH){cv.width=streamW;cv.height=streamH;invalidateFrameRect();}
+              ctx.drawImage(vid,0,0,cv.width,cv.height);
+            }catch(_){}
+          }
+          // Keep <video> visible until handleDeltaFrame paints crisp full-RGB tiles (zero flash!)
+        }
+        return;
+      }
+      if(m.type==='audio_state'){
+        audioOn=!!m.enabled;
+        syncDrawerState();
+        return;
+      }
+      if(m.type==='clip'&&typeof m.text==='string'){
+        lastHostClip=m.text;
+        return;
+      }
+      return;
+    }
+    const buf=e.data, type=new Uint8Array(buf,0,1)[0];
+    if(type===0x02)enqueueDeltaFrame(buf);
+    else if(type===0x03)handleMseChunk(buf);
+    else if(type===0x01)handleWebCodecsChunk(buf);
+    else if(type===0x04)decodeAdpcm(new DataView(buf),buf);
+    else if(type===0x05)handleCursorPacket(buf);
+  };
+  sock.onclose=()=>{
+    if(ws!==sock)return;
+    ws=null;
+    $('bGo').disabled=false;$('bReqPair').disabled=false;
+    cancelAllTouches();
+    curVis=false;curSvg.style.display='none';
+    resetMse();
+    resetWebCodecs();
+    lastFmp4Init=null;mseNeedKey=false;
+    releaseWakeLock();
+    if(pairWaiting){
+      hidePairWait();
+      return;
+    }
+    if(!userClosed&&wasReady&&reconTries<RECON_DELAYS.length){
+      const wait=RECON_DELAYS[reconTries++];
+      $('reconTxt').textContent='Reconnecting…';
+      $('recon').classList.add('show');
+      reconTimer=setTimeout(()=>openSessionSocket('hello',true),wait);
+      return;
+    }
+    const exhausted=!userClosed&&wasReady&&reconTries>=RECON_DELAYS.length;
+    wasReady=false;resumeToken='';reconTries=0;
+    $('recon').classList.remove('show');
+    $('lobby').classList.remove('hide');
+    setDrawerOpen(false,true);
+    hideEdgeHandle();
+    if(exhausted)$('err').textContent="Couldn't reconnect to PC. Tap Connect to try again.";
+  };
+}
+
+function connect(isReconnect){openSessionSocket('hello',!!isReconnect);}
+function requestPair(){openSessionSocket('pair',false);}
+
+// Explicit Disconnect: notifies host via {"type":"disconnect"} so SudoVDA detaches immediately (<= 2 s)
+function disconnectExplicit(){
+  userClosed=true;
+  wasReady=false;
+  resumeToken='';
+  reconTries=0;
+  clearTimeout(reconTimer);
+  cancelAllTouches();
+  releaseWakeLock();
+  resetMse();
+  resetWebCodecs();
+  lastFmp4Init=null;mseNeedKey=false;
+  if(ws&&ws.readyState===1){
+    try{ws.send(JSON.stringify({type:'disconnect'}));}catch(_){}
+    try{ws.close(1000,'disconnect');}catch(_){}
+  }else{
+    closeWsQuiet();
+  }
+  $('recon').classList.remove('show');
+  $('lobby').classList.remove('hide');
+  setDrawerOpen(false,true);
+  hideEdgeHandle();
+}
+
+// Binary Input Senders (0x10 mouse/wheel/atomic-pinch, 0x11 touch, 0x12 key/unicode)
+function sendMouse(act,btn,nx,ny,delta=0){
+  if(!ws||ws.readyState!==1)return;
+  const b=new ArrayBuffer(15),dv=new DataView(b);
+  dv.setUint8(0,0x10);dv.setUint8(1,act);dv.setUint8(2,btn);
+  dv.setFloat32(3,nx,true);dv.setFloat32(7,ny,true);dv.setInt32(11,Math.round(delta),true);
+  ws.send(b);
+}
+function sendTouch(act,id,nx,ny,pr){
+  if(!ws||ws.readyState!==1)return;
+  const b=new ArrayBuffer(15),dv=new DataView(b);
+  dv.setUint8(0,0x11);dv.setUint8(1,act);dv.setUint8(2,id&255);
+  dv.setFloat32(3,nx,true);dv.setFloat32(7,ny,true);dv.setFloat32(11,pr||0.5,true);
+  ws.send(b);
+}
+function sendVk(vk,isUp){
+  if(!ws||ws.readyState!==1||!vk)return;
+  const b=new ArrayBuffer(4),dv=new DataView(b);
+  dv.setUint8(0,0x12);dv.setUint8(1,isUp?1:0);dv.setUint16(2,vk,true);
+  ws.send(b);
+}
+function sendTextKey(txt){
+  if(!ws||ws.readyState!==1||!txt)return;
+  const tb=new TextEncoder().encode(txt), b=new ArrayBuffer(4+tb.length), dv=new DataView(b);
+  dv.setUint8(0,0x12);dv.setUint8(1,2);dv.setUint16(2,0,true);new Uint8Array(b,4).set(tb);ws.send(b);
+}
+
+// Multi-Touch & Disambiguated Gesture State Machine (REQ-09, §6.1)
+// 1-finger tap/drag -> direct 0x11 | 2-finger quick tap -> right-click | 2-finger pan -> V/H scroll | 2-finger pinch -> atomic 0x10 action=4 zoom
+const touches=new Map();       // pointerId -> {slot, x, y, sx, sy, t, sentDown, pressure}
+const usedTouchSlots=new Set();
+let twoFinger=null;
+
+function allocTouchSlot(){
+  for(let i=0;i<10;i++){if(!usedTouchSlots.has(i)){usedTouchSlots.add(i);return i;}}
+  return 0;
+}
+function freeTouchSlot(slot){usedTouchSlots.delete(slot);}
+
+function cancelAllTouches(){
+  touches.forEach(pt=>{
+    if(pt.sentDown){
+      const [nx,ny]=normPoint(pt.x,pt.y);
+      sendTouch(3,pt.slot,nx,ny,0);
+    }
+    freeTouchSlot(pt.slot);
+  });
+  touches.clear();
+  twoFinger=null;
+}
+
+stage.onpointerdown=e=>{
+  if(drawerOpen)return;
+  if(touchMode!=='touch')return;
+  if(e.pointerType==='touch'||e.pointerType==='pen'){
+    e.preventDefault();
+    try{stage.setPointerCapture(e.pointerId);}catch(_){}
+    const now=performance.now();
+    const slot=allocTouchSlot();
+    const pt={slot,x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,t:now,sentDown:false,pressure:e.pressure||0.5};
+    touches.set(e.pointerId,pt);
+
+    if(touches.size===1&&!twoFinger){
+      const [nx,ny]=normPoint(pt.x,pt.y);
+      pt.sentDown=true;
+      sendTouch(0,pt.slot,nx,ny,pt.pressure);
+    }else if(touches.size===2){
+      // Cancel any started 1-finger touch contact immediately before entering 2-finger gesture mode
+      const arr=Array.from(touches.values());
+      arr.forEach(p=>{
+        if(p.sentDown){
+          const [nx,ny]=normPoint(p.x,p.y);
+          sendTouch(3,p.slot,nx,ny,0);
+          p.sentDown=false;
+        }
+      });
+      const [p1,p2]=arr;
+      const midX=(p1.x+p2.x)/2, midY=(p1.y+p2.y)/2;
+      const dist=Math.hypot(p2.x-p1.x,p2.y-p1.y);
+      twoFinger={
+        firstDownTime:Math.min(p1.t,p2.t),
+        secondDownTime:now,
+        startMidX:midX,startMidY:midY,
+        lastMidX:midX,lastMidY:midY,
+        startDist:dist,lastDist:dist,
+        kind:'tap',moved:false,
+        accScrollY:0,accScrollX:0,accPinch:0
+      };
+    }else if(touches.size>2){
+      // Cancel 2-finger tap if a 3rd finger arrives
+      if(twoFinger)twoFinger.moved=true;
+    }
+  }else{
+    const [nx,ny]=normPoint(e.clientX,e.clientY);
+    sendMouse(1,e.button===2?2:(e.button===1?1:0),nx,ny);
+  }
+};
+
+stage.onpointermove=e=>{
+  if(drawerOpen||touchMode!=='touch')return;
+  if(e.pointerType==='touch'||e.pointerType==='pen'){
+    const pt=touches.get(e.pointerId);
+    if(!pt)return;
+    pt.x=e.clientX; pt.y=e.clientY; pt.pressure=e.pressure||0.5;
+    if(twoFinger&&touches.size>=2){
+      const arr=Array.from(touches.values());
+      const p1=arr[0], p2=arr[1];
+      const midX=(p1.x+p2.x)/2, midY=(p1.y+p2.y)/2;
+      const dist=Math.hypot(p2.x-p1.x,p2.y-p1.y);
+      const maxTravel=Math.max(Math.hypot(p1.x-p1.sx,p1.y-p1.sy),Math.hypot(p2.x-p2.sx,p2.y-p2.sy));
+      if(maxTravel>=10)twoFinger.moved=true;
+      const totalC=Math.hypot(midX-twoFinger.startMidX,midY-twoFinger.startMidY);
+      const totalD=Math.abs(dist-twoFinger.startDist);
+      if(twoFinger.kind==='tap'){
+        if(totalD>=12&&totalD>1.25*totalC)twoFinger.kind='pinch';
+        else if(totalC>=8)twoFinger.kind='scroll';
+      }
+      const dx=midX-twoFinger.lastMidX, dy=midY-twoFinger.lastMidY, dd=dist-twoFinger.lastDist;
+      const [nx,ny]=normPoint(midX,midY);
+      if(twoFinger.kind==='scroll'){
+        twoFinger.accScrollY+=dy;
+        twoFinger.accScrollX+=dx;
+        if(Math.abs(twoFinger.accScrollY)>=4){
+          const wheelDelta=Math.max(-360,Math.min(360,Math.round(twoFinger.accScrollY*4)));
+          if(wheelDelta!==0)sendMouse(3,0,nx,ny,wheelDelta);
+          twoFinger.accScrollY=0;
+        }
+        if(Math.abs(twoFinger.accScrollX)>=6){
+          const hDelta=Math.max(-360,Math.min(360,Math.round(-twoFinger.accScrollX*4)));
+          if(hDelta!==0)sendMouse(3,1,nx,ny,hDelta);
+          twoFinger.accScrollX=0;
+        }
+      }else if(twoFinger.kind==='pinch'){
+        twoFinger.accPinch+=dd;
+        if(Math.abs(twoFinger.accPinch)>=18){
+          const step=twoFinger.accPinch>0?120:-120;
+          // Atomic server-side Ctrl+Wheel zoom (0x10 action=4, zero stuck Ctrl)
+          sendMouse(4,0,nx,ny,step);
+          twoFinger.accPinch=0;
+        }
+      }
+      twoFinger.lastMidX=midX;twoFinger.lastMidY=midY;twoFinger.lastDist=dist;
+      return;
+    }
+    if(pt.sentDown&&touches.size===1){
+      const [nx,ny]=normPoint(pt.x,pt.y);
+      sendTouch(1,pt.slot,nx,ny,pt.pressure);
+    }
+  }else{
+    const [nx,ny]=normPoint(e.clientX,e.clientY);
+    sendMouse(0,0,nx,ny);
+  }
+};
+
+function endPointer(e,canceled){
+  if(e.pointerType==='touch'||e.pointerType==='pen'){
+    const pt=touches.get(e.pointerId);
+    if(!pt)return;
+    pt.x=e.clientX; pt.y=e.clientY;
+    const now=performance.now();
+    if(pt.sentDown){
+      const [nx,ny]=normPoint(pt.x,pt.y);
+      sendTouch(canceled?3:2,pt.slot,nx,ny,0);
+      pt.sentDown=false;
+    }
+    freeTouchSlot(pt.slot);
+    touches.delete(e.pointerId);
+    if(twoFinger&&touches.size===0){
+      if(!canceled&&twoFinger.kind==='tap'&&!twoFinger.moved&&
+         (now-twoFinger.firstDownTime<=260)&&
+         (twoFinger.secondDownTime-twoFinger.firstDownTime<=220)){
+        const [nx,ny]=normPoint(twoFinger.lastMidX,twoFinger.lastMidY);
+        sendMouse(1,2,nx,ny);
+        sendMouse(2,2,nx,ny);
+      }
+      twoFinger=null;
+    }
+    return;
+  }
+  if(touchMode!=='touch')return;
+  const [nx,ny]=normPoint(e.clientX,e.clientY);
+  sendMouse(2,e.button===2?2:(e.button===1?1:0),nx,ny);
+}
+
+stage.onpointerup=e=>endPointer(e,false);
+stage.onpointercancel=e=>endPointer(e,true);
+stage.onwheel=e=>{
+  if(drawerOpen||touchMode!=='touch')return;
+  e.preventDefault();
+  const [nx,ny]=normPoint(e.clientX,e.clientY);
+  if(e.ctrlKey){
+    sendMouse(4,0,nx,ny,e.deltaY>0?-120:120);
+  }else if(Math.abs(e.deltaX)>Math.abs(e.deltaY)){
+    sendMouse(3,1,nx,ny,e.deltaX>0?120:-120);
+  }else{
+    sendMouse(3,0,nx,ny,e.deltaY>0?-120:120);
+  }
+};
+stage.oncontextmenu=e=>e.preventDefault();
+
+// Blur & Visibility Safety: release stuck contacts, re-acquire WakeLock, expedite reconnect on resume
+addEventListener('blur',cancelAllTouches);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){
+    cancelAllTouches();
+  }else if(wasReady){
+    if(ws&&ws.readyState===1){
+      acquireWakeLock();
+      if(!mse)startDeltaKeepAlive();
+    }else if(!userClosed&&reconTries<RECON_DELAYS.length){
+      clearTimeout(reconTimer);
+      openSessionSocket('hello',true);
+    }
+  }
+});
+
+// Transient Viewport Resize Invariant (REG-01): NEVER send {"type":"resize"} or disturb SudoVDA!
+function onViewportChange(){invalidateFrameRect();renderCursorOverlay();}
+addEventListener('resize',onViewportChange);
+if(window.visualViewport)window.visualViewport.addEventListener('resize',onViewportChange);
+document.addEventListener('fullscreenchange',()=>{syncDrawerState();onViewportChange();});
+document.addEventListener('webkitfullscreenchange',()=>{syncDrawerState();onViewportChange();});
+
+// Mobile-Only Confirmed Orientation Guard (#39 Addendum #2: tablet/phone only, 400ms debounce, never on resize)
+function getScreenAngle(){
+  if(screen.orientation&&typeof screen.orientation.angle==='number')return ((screen.orientation.angle%360)+360)%360;
+  if(typeof window.orientation==='number')return ((window.orientation%360)+360)%360;
+  return 0;
+}
+if((formFactor==='tablet'||formFactor==='phone')&&screen.orientation&&screen.orientation.addEventListener){
+  screen.orientation.addEventListener('change',()=>{
+    if(!wasReady||!ws||ws.readyState!==1||baseOrientAngle===null)return;
+    clearTimeout(orientTimer);
+    orientTimer=setTimeout(()=>{
+      const relDeg=((getScreenAngle()-baseOrientAngle)%360+360)%360;
+      if(relDeg!==currentOrientDeg&&(relDeg===0||relDeg===90||relDeg===180||relDeg===270)){
+        currentOrientDeg=relDeg;
+        syncDrawerState();
+        ws.send(JSON.stringify({type:'orient',degrees:relDeg}));
+      }
+      renderCursorOverlay();
+    },400);
+  });
+}
+
+// Hardware & On-Screen Special Keys Mapping (Win32 Virtual-Key codes)
+const SPECIAL_VK={
+  Backspace:0x08,Tab:0x09,Enter:0x0D,Escape:0x1B,
+  PageUp:0x21,PageDown:0x22,End:0x23,Home:0x24,
+  ArrowLeft:0x25,ArrowUp:0x26,ArrowRight:0x27,ArrowDown:0x28,
+  Insert:0x2D,Delete:0x2E
+};
+function handleSpecialKey(e){
+  const vk=SPECIAL_VK[e.key];
+  if(!vk||!ws||ws.readyState!==1||!$('lobby').classList.contains('hide'))return false;
+  e.preventDefault();
+  sendVk(vk,false);
+  sendVk(vk,true);
+  return true;
+}
+
+// Lobby & Pairing Actions
+$('bGo').onclick=()=>connect(false);
+$('bReqPair').onclick=requestPair;
+$('bTogglePin').onclick=()=>{
+  tvPinShown=!tvPinShown;
+  configureLobbyMode();
+  if(tvPinShown){setTimeout(()=>{try{pinEls[0].focus();}catch(_){}},40);}
+};
+$('bCancelPair').onclick=()=>{
+  userClosed=true;
+  hidePairWait();
+  closeWsQuiet();
+  if(isTV){setTimeout(()=>{try{$('bReqPair').focus();}catch(_){}},40);}
+};
+$('bCancelRecon').onclick=disconnectExplicit;
+
+// Edge Handle & Drawer Controls (Strictly 8 Core Controls)
+$('edgeHandle').onclick=()=>setDrawerOpen(true);
+$('drawerScrim').onclick=()=>setDrawerOpen(false);
+$('bDrawerClose').onclick=()=>setDrawerOpen(false);
+
+$('bFs').onclick=()=>{
+  if(!canFullscreen)return;
+  if(!(document.fullscreenElement||document.webkitFullscreenElement)){
+    const fn=document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen;
+    if(fn){try{const p=fn.call(document.documentElement);if(p&&p.catch)p.catch(()=>{});}catch(_){}}
+  }else{
+    const fn=document.exitFullscreen||document.webkitExitFullscreen;
+    if(fn){try{const p=fn.call(document);if(p&&p.catch)p.catch(()=>{});}catch(_){}}
+  }
+  syncDrawerState();
+};
+
+$('bRot').onclick=()=>{
+  currentOrientDeg=(currentOrientDeg+90)%360;
+  syncDrawerState();
+  if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'orient',degrees:currentOrientDeg}));
+};
+
+$('bTouch').onclick=()=>{
+  touchMode=touchMode==='touch'?'off':'touch';
+  if(touchMode!=='touch')cancelAllTouches();
+  syncDrawerState();
+};
+
+$('bMode').onclick=()=>{
+  codecPref=codecPref==='auto'?'h264':(codecPref==='h264'?'delta':'auto');
+  syncDrawerState();
+  if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'codec',codec:codecPref}));
+};
+
+$('bAudio').onclick=()=>{
+  if(audioOn&&(!audioCtx||audioCtx.state!=='running')){
+    ensureAudioCtx();
+    syncDrawerState();
+    return;
+  }
+  audioOn=!audioOn;
+  if(audioOn)ensureAudioCtx();
+  syncDrawerState();
+  if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'audio',enabled:audioOn}));
+};
+
+$('bKb').onclick=()=>{
+  setDrawerOpen(false,true);
+  try{$('kbProxy').focus({preventScroll:true});}catch(_){}
+};
+$('kbProxy').oninput=e=>{
+  if(e.target.value){sendTextKey(e.target.value);e.target.value='';}
+};
+$('kbProxy').onkeydown=e=>{
+  if(e.key==='Escape'){$('kbProxy').blur();return;}
+  handleSpecialKey(e);
+};
+
+// Plain-HTTP Safe Bidirectional Clipboard (REQ-13, §6.3)
+$('bClipCopy').onclick=async()=>{
+  if(!lastHostClip){
+    if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'clip_get'}));
+    showClipStatus('PC clipboard is empty');
+    return;
+  }
+  if(window.isSecureContext&&navigator.clipboard&&navigator.clipboard.writeText){
+    try{await navigator.clipboard.writeText(lastHostClip);showClipStatus('Copied to device',true);return;}catch(_){}
+  }
+  // Synchronous execCommand('copy') inside user click gesture for plain-HTTP LAN
+  let ok=false;
+  try{
+    const ta=document.createElement('textarea');
+    ta.value=lastHostClip;
+    ta.setAttribute('readonly','');
+    ta.style.cssText='position:fixed;left:-9999px;top:0;font-size:16px;opacity:0';
+    document.body.appendChild(ta);
+    ta.focus({preventScroll:true});
+    ta.select();
+    ta.setSelectionRange(0,lastHostClip.length);
+    ok=document.execCommand('copy');
+    document.body.removeChild(ta);
+  }catch(_){}
+  if(ok){
+    showClipStatus('Copied to device',true);
+  }else{
+    $('clipPaste').value=lastHostClip;
+    $('clipPaste').focus({preventScroll:true});
+    $('clipPaste').select();
+    showClipStatus('Select Copy from menu');
+  }
+};
+
+function sendClipboardText(txt){
+  if(!txt)return;
+  if(ws&&ws.readyState===1){
+    ws.send(JSON.stringify({type:'clip_set',text:txt}));
+    showClipStatus('Sent to PC',true);
+  }
+}
+$('clipPaste').addEventListener('paste',e=>{
+  const txt=e.clipboardData?e.clipboardData.getData('text/plain'):'';
+  if(txt){
+    e.preventDefault();
+    sendClipboardText(txt);
+    $('clipPaste').value='';
+  }
+});
+$('clipPaste').addEventListener('keydown',e=>{
+  if(e.key==='Enter'){
+    e.preventDefault();
+    const txt=$('clipPaste').value;
+    if(txt){sendClipboardText(txt);$('clipPaste').value='';}
+  }
+});
+$('bClipSend').onclick=()=>{
+  const txt=$('clipPaste').value;
+  if(txt){sendClipboardText(txt);$('clipPaste').value='';}
+};
+
+$('bDisc').onclick=disconnectExplicit;
+
+// Smart TV D-Pad & Keyboard Accessibility (§4.5)
+const DRAWER_ORDER=['bFs','bRot','bTouch','bMode','bAudio','bKb','bClipCopy','clipPaste','bClipSend','bDisc','bDrawerClose'];
+function getDrawerFocusable(){
+  return DRAWER_ORDER.map(id=>$(id)).filter(el=>el&&!el.disabled&&el.offsetParent!==null);
+}
+function isTvBackKey(e){
+  return e.key==='Escape'||e.key==='ContextMenu'||e.key==='Menu'||e.key==='BrowserBack'||e.keyCode===461||e.keyCode===10009;
+}
+
+addEventListener('keydown',e=>{
+  const inLobby=!$('lobby').classList.contains('hide');
+  if(inLobby){
+    if(pairWaiting&&isTvBackKey(e)){e.preventDefault();$('bCancelPair').click();return;}
+    if(!pairWaiting&&e.key==='Enter'&&document.activeElement===$('iName')){
+      e.preventDefault();
+      if(isTV&&!tvPinShown)requestPair();else connect(false);
+    }
+    return;
+  }
+
+  // Toggle Drawer on Escape / Menu / TV Remote Back (webOS 461, Tizen 10009)
+  if(isTvBackKey(e)){
+    e.preventDefault();
+    setDrawerOpen(!drawerOpen);
+    return;
+  }
+
+  // Deterministic D-pad navigation inside open Drawer
+  if(drawerOpen){
+    const ae=document.activeElement;
+    if(ae===$('clipPaste')&&(e.key==='ArrowLeft'||e.key==='ArrowRight'))return;
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'||e.key==='ArrowLeft'||e.key==='ArrowRight'){
+      const items=getDrawerFocusable();
+      if(!items.length)return;
+      let idx=items.indexOf(ae);
+      e.preventDefault();
+      if(idx<0){items[0].focus();return;}
+      const id=ae.id;
+      const gridIds=['bFs','bRot','bTouch','bMode','bAudio','bKb'];
+      const gIdx=gridIds.indexOf(id);
+      if(gIdx>=0){
+        if(e.key==='ArrowRight'&&gIdx%2===0){const n=$(gridIds[gIdx+1]);if(n&&!n.disabled){n.focus();return;}}
+        if(e.key==='ArrowLeft'&&gIdx%2===1){const n=$(gridIds[gIdx-1]);if(n&&!n.disabled){n.focus();return;}}
+        if(e.key==='ArrowDown'){
+          const target=gIdx+2<gridIds.length?$(gridIds[gIdx+2]):$('bClipCopy');
+          if(target&&!target.disabled){target.focus();return;}
+        }
+        if(e.key==='ArrowUp'&&gIdx>=2){
+          const target=$(gridIds[gIdx-2]);
+          if(target&&!target.disabled){target.focus();return;}
+        }
+      }
+      const step=(e.key==='ArrowDown'||e.key==='ArrowRight')?1:-1;
+      items[(idx+step+items.length)%items.length].focus();
+    }
+    return;
+  }
+
+  // Forward live desktop keyboard input when drawer is closed
+  if(!ws||ws.readyState!==1)return;
+  if(document.activeElement===$('kbProxy')||document.activeElement===$('clipPaste'))return;
+  if(handleSpecialKey(e))return;
+  if((e.ctrlKey||e.metaKey)&&!e.altKey){
+    const k=e.key.toLowerCase();
+    const map={z:'undo',y:'redo',c:'copy',v:'paste'};
+    if(map[k]){e.preventDefault();ws.send(JSON.stringify({type:'shortcut',key:map[k]}));return;}
+  }
+  if(e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+    e.preventDefault();
+    sendTextKey(e.key);
+  }
+});
+
+// Auto-connect on QR token (or ?auto=1); auto-focus Request Access on Smart TV
+if(urlToken||qs.get('auto')==='1'){
+  setTimeout(()=>connect(false),120);
+}else if(isTV){
+  setTimeout(()=>{try{$('bReqPair').focus();}catch(_){}},80);
+}
+</script>
+</body>
+</html>
