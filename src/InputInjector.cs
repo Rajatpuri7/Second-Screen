@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -12,7 +13,7 @@ namespace SecondScreen
     /// Maps normalized [0..1] pointer/touch/stylus coordinates from any remote client
     /// into exact multi-monitor Win32 virtual desktop coordinates and injects native input.
     /// </summary>
-    internal sealed class InputInjector
+    internal sealed class InputInjector : IDisposable
     {
         private const int SM_XVIRTUALSCREEN  = 76;
         private const int SM_YVIRTUALSCREEN  = 77;
@@ -35,9 +36,33 @@ namespace SecondScreen
         private const uint KEYEVENTF_KEYUP       = 0x0002;
         private const uint KEYEVENTF_UNICODE     = 0x0004;
 
+        private const uint POINTER_FLAG_INRANGE   = 0x00000002u;
+        private const uint POINTER_FLAG_INCONTACT = 0x00000004u;
+        private const uint POINTER_FLAG_CANCELED  = 0x00008000u;
+        private const uint POINTER_FLAG_DOWN      = 0x00010000u;
+        private const uint POINTER_FLAG_UPDATE    = 0x00020000u;
+        private const uint POINTER_FLAG_UP        = 0x00040000u;
+
         private bool _touchInitialized = false;
+        [ThreadStatic]
+        private static bool _threadDpiSet;
         private readonly object _touchLock = new object();
         private readonly Dictionary<uint, Win32.POINTER_TOUCH_INFO> _activeTouches = new Dictionary<uint, Win32.POINTER_TOUCH_INFO>();
+        private long _lastTouchInjectTick = 0;
+        private long _touchOkCount = 0;
+        private long _touchFailCount = 0;
+        private int _lastTouchError = 0;
+        private System.Threading.Timer _touchHeartbeatTimer;
+        private bool _disposed = false;
+        private bool _fallbackMouseDown = false;
+        private byte _fallbackTouchId = 0;
+        private Win32.RECT _lastFallbackBounds;
+        private float _lastFallbackNx = 0.5f, _lastFallbackNy = 0.5f;
+        private bool _lastFallbackFlip = false;
+
+        public long TouchInjectOkCount { get { lock (_touchLock) { return _touchOkCount; } } }
+        public long TouchInjectFailCount { get { lock (_touchLock) { return _touchFailCount; } } }
+        public int LastTouchError { get { lock (_touchLock) { return _lastTouchError; } } }
 
         public InputInjector()
         {
@@ -49,10 +74,45 @@ namespace SecondScreen
             {
                 _touchInitialized = false;
             }
+            _touchHeartbeatTimer = new System.Threading.Timer(OnTouchHeartbeat, null, Timeout.Infinite, Timeout.Infinite);
+        }
+
+        private static bool IsDesktopWindowAt(int px, int py)
+        {
+            try
+            {
+                IntPtr h = Win32.WindowFromPoint(new Win32.POINT { X = px, Y = py });
+                StringBuilder sb = new StringBuilder(64);
+                for (int i = 0; i < 4 && h != IntPtr.Zero; i++)
+                {
+                    sb.Length = 0;
+                    if (Win32.GetClassNameW(h, sb, sb.Capacity) > 0)
+                    {
+                        string cls = sb.ToString();
+                        if (string.Equals(cls, "Progman", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(cls, "WorkerW", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(cls, "SHELLDLL_DefView", StringComparison.OrdinalIgnoreCase))
+                        {
+                            return true;
+                        }
+                    }
+                    h = Win32.GetParent(h);
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        private static void EnsureThreadDpi()
+        {
+            if (_threadDpiSet) return;
+            _threadDpiSet = true;
+            try { Win32.SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { }
         }
 
         private static void ToVirtualAbs(Win32.RECT monBounds, float nx, float ny, bool flip180, out int px, out int py, out int absX, out int absY)
         {
+            EnsureThreadDpi();
             if (float.IsNaN(nx) || float.IsInfinity(nx)) nx = 0.5f;
             if (float.IsNaN(ny) || float.IsInfinity(ny)) ny = 0.5f;
             float cx = Math.Max(0f, Math.Min(1f, nx));
@@ -62,16 +122,18 @@ namespace SecondScreen
                 cx = 1f - cx;
                 cy = 1f - cy;
             }
-            px = monBounds.Left + (int)(cx * Math.Max(1, monBounds.Width - 1));
-            py = monBounds.Top + (int)(cy * Math.Max(1, monBounds.Height - 1));
+            px = monBounds.Left + (int)Math.Round(cx * Math.Max(0, monBounds.Width - 1));
+            py = monBounds.Top + (int)Math.Round(cy * Math.Max(0, monBounds.Height - 1));
 
             int vx = Win32.GetSystemMetrics(SM_XVIRTUALSCREEN);
             int vy = Win32.GetSystemMetrics(SM_YVIRTUALSCREEN);
             int vw = Math.Max(1, Win32.GetSystemMetrics(SM_CXVIRTUALSCREEN));
             int vh = Math.Max(1, Win32.GetSystemMetrics(SM_CYVIRTUALSCREEN));
 
-            absX = (int)(((long)(px - vx) * 65535L) / Math.Max(1, vw - 1));
-            absY = (int)(((long)(py - vy) * 65535L) / Math.Max(1, vh - 1));
+            long ax = ((long)(px - vx) * 65536L + 32768L) / vw;
+            long ay = ((long)(py - vy) * 65536L + 32768L) / vh;
+            absX = (int)Math.Max(0L, Math.Min(65535L, ax));
+            absY = (int)Math.Max(0L, Math.Min(65535L, ay));
         }
 
         /// <summary>
@@ -127,6 +189,7 @@ namespace SecondScreen
             if (action == 4)
             {
                 if (delta == 0) return;
+                if (IsDesktopWindowAt(px, py)) return;
                 // Pinch-Zoom: atomic Move -> VK_CONTROL Down -> MOUSEEVENTF_WHEEL(delta) -> VK_CONTROL Up
                 Win32.INPUT[] z = new Win32.INPUT[4];
                 z[0].type = 0; // INPUT_MOUSE
@@ -182,21 +245,135 @@ namespace SecondScreen
             Win32.SendInput(1, inp, Marshal.SizeOf(typeof(Win32.INPUT)));
         }
 
+        private void RecordTouchOutcomeLocked(bool ok, int err)
+        {
+            if (ok) _touchOkCount++;
+            else
+            {
+                _touchFailCount++;
+                _lastTouchError = err;
+            }
+        }
+
         public void ClearActiveTouches()
         {
-            if (!_touchInitialized) return;
+            Win32.POINTER_TOUCH_INFO[] cancelArr = null;
+            bool releaseFallback = false;
+            Win32.RECT fbBounds = new Win32.RECT();
+            float fbNx = 0.5f, fbNy = 0.5f;
+            bool fbFlip = false;
+
             lock (_touchLock)
             {
-                if (_activeTouches.Count == 0) return;
-                List<Win32.POINTER_TOUCH_INFO> list = new List<Win32.POINTER_TOUCH_INFO>(_activeTouches.Count);
-                foreach (KeyValuePair<uint, Win32.POINTER_TOUCH_INFO> kv in _activeTouches)
+                if (_touchInitialized && _activeTouches.Count > 0)
                 {
-                    Win32.POINTER_TOUCH_INFO c = kv.Value;
-                    c.pointerInfo.pointerFlags = 0x00040000u | 0x00000020u; // UP | CANCELED
-                    list.Add(c);
+                    cancelArr = new Win32.POINTER_TOUCH_INFO[_activeTouches.Count];
+                    int i = 0;
+                    foreach (KeyValuePair<uint, Win32.POINTER_TOUCH_INFO> kv in _activeTouches)
+                    {
+                        Win32.POINTER_TOUCH_INFO c = kv.Value;
+                        c.pointerInfo.pointerFlags = POINTER_FLAG_UP | POINTER_FLAG_CANCELED;
+                        c.pointerInfo.ptPixelLocationRaw = default(Win32.POINT);
+                        c.rcContactRaw = default(Win32.RECT);
+                        cancelArr[i++] = c;
+                    }
+                    _activeTouches.Clear();
                 }
-                _activeTouches.Clear();
-                try { Win32.InjectTouchInput((uint)list.Count, list.ToArray()); } catch { }
+                else if (_activeTouches.Count > 0)
+                {
+                    _activeTouches.Clear();
+                }
+
+                if (_touchHeartbeatTimer != null)
+                {
+                    try { _touchHeartbeatTimer.Change(Timeout.Infinite, Timeout.Infinite); } catch { }
+                }
+
+                if (_fallbackMouseDown)
+                {
+                    releaseFallback = true;
+                    _fallbackMouseDown = false;
+                    fbBounds = _lastFallbackBounds;
+                    fbNx = _lastFallbackNx;
+                    fbNy = _lastFallbackNy;
+                    fbFlip = _lastFallbackFlip;
+                }
+            }
+
+            if (cancelArr != null)
+            {
+                int cancelErr = 0;
+                bool ok = false;
+                try { ok = InjectTouchWithRetry(cancelArr, out cancelErr); } catch { cancelErr = -1; }
+                lock (_touchLock)
+                {
+                    RecordTouchOutcomeLocked(ok, cancelErr);
+                }
+            }
+            if (releaseFallback)
+            {
+                InjectMouse(fbBounds, 2, 0, fbNx, fbNy, 0, fbFlip);
+            }
+        }
+
+        private static bool InjectTouchWithRetry(Win32.POINTER_TOUCH_INFO[] contacts, out int lastErr)
+        {
+            lastErr = 0;
+            if (contacts == null || contacts.Length == 0) return false;
+            if (Win32.InjectTouchInput((uint)contacts.Length, contacts)) return true;
+            lastErr = Marshal.GetLastWin32Error();
+            if (lastErr == 21 || lastErr == 170) // ERROR_NOT_READY / ERROR_BUSY
+            {
+                Thread.Sleep(1);
+                if (Win32.InjectTouchInput((uint)contacts.Length, contacts))
+                {
+                    lastErr = 0;
+                    return true;
+                }
+                lastErr = Marshal.GetLastWin32Error();
+            }
+            return false;
+        }
+
+        private void OnTouchHeartbeat(object state)
+        {
+            lock (_touchLock)
+            {
+                if (_disposed || !_touchInitialized || _activeTouches.Count == 0)
+                {
+                    if (_touchHeartbeatTimer != null)
+                    {
+                        try { _touchHeartbeatTimer.Change(Timeout.Infinite, Timeout.Infinite); } catch { }
+                    }
+                    return;
+                }
+                double elapsedMs = (Stopwatch.GetTimestamp() - _lastTouchInjectTick) * 1000.0 / Stopwatch.Frequency;
+                if (elapsedMs < 32.0) return;
+
+                List<uint> ids = new List<uint>(_activeTouches.Keys);
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    uint eid = ids[i];
+                    Win32.POINTER_TOUCH_INFO held = _activeTouches[eid];
+                    held.pointerInfo.pointerFlags = POINTER_FLAG_UPDATE | POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT;
+                    held.pointerInfo.ptPixelLocationRaw = default(Win32.POINT);
+                    held.rcContactRaw = default(Win32.RECT);
+                    _activeTouches[eid] = held;
+                }
+                Win32.POINTER_TOUCH_INFO[] contacts = new Win32.POINTER_TOUCH_INFO[_activeTouches.Count];
+                _activeTouches.Values.CopyTo(contacts, 0);
+                int hbErr;
+                bool ok = InjectTouchWithRetry(contacts, out hbErr);
+                RecordTouchOutcomeLocked(ok, hbErr);
+                _lastTouchInjectTick = Stopwatch.GetTimestamp();
+                if (!ok)
+                {
+                    _activeTouches.Clear();
+                    if (_touchHeartbeatTimer != null)
+                    {
+                        try { _touchHeartbeatTimer.Change(Timeout.Infinite, Timeout.Infinite); } catch { }
+                    }
+                }
             }
         }
 
@@ -208,11 +385,74 @@ namespace SecondScreen
             int px, py, absX, absY;
             ToVirtualAbs(monBounds, nx, ny, flip180, out px, out py, out absX, out absY);
 
-            if (_touchInitialized)
+            int vx = Win32.GetSystemMetrics(SM_XVIRTUALSCREEN);
+            int vy = Win32.GetSystemMetrics(SM_YVIRTUALSCREEN);
+            int vw = Math.Max(1, Win32.GetSystemMetrics(SM_CXVIRTUALSCREEN));
+            int vh = Math.Max(1, Win32.GetSystemMetrics(SM_CYVIRTUALSCREEN));
+            int minX = Math.Max(vx, monBounds.Left);
+            int minY = Math.Max(vy, monBounds.Top);
+            int maxX = Math.Min(vx + vw - 1, monBounds.Right - 1);
+            int maxY = Math.Min(vy + vh - 1, monBounds.Bottom - 1);
+            if (maxX < minX || maxY < minY) return;
+
+            int cpx = Math.Max(minX, Math.Min(maxX, px));
+            int cpy = Math.Max(minY, Math.Min(maxY, py));
+
+            int rL = Math.Max(minX, cpx - 6);
+            int rT = Math.Max(minY, cpy - 6);
+            int rR = Math.Min(maxX, cpx + 6);
+            int rB = Math.Min(maxY, cpy + 6);
+            if (rR < rL) rR = rL;
+            if (rB < rT) rB = rT;
+
+            byte fallbackActionToSend = 255;
+
+            lock (_touchLock)
             {
-                lock (_touchLock)
+                if (_disposed) return;
+                if (!_touchInitialized)
+                {
+                    if (action == 0)
+                    {
+                        if (!_fallbackMouseDown)
+                        {
+                            _fallbackMouseDown = true;
+                            _fallbackTouchId = id;
+                            _lastFallbackBounds = monBounds;
+                            _lastFallbackNx = nx;
+                            _lastFallbackNy = ny;
+                            _lastFallbackFlip = flip180;
+                            fallbackActionToSend = 1; // LEFTDOWN
+                        }
+                    }
+                    else if (action == 1)
+                    {
+                        if (_fallbackMouseDown && id == _fallbackTouchId)
+                        {
+                            _lastFallbackBounds = monBounds;
+                            _lastFallbackNx = nx;
+                            _lastFallbackNy = ny;
+                            _lastFallbackFlip = flip180;
+                            fallbackActionToSend = 0; // MOVE
+                        }
+                    }
+                    else
+                    {
+                        if (_fallbackMouseDown && id == _fallbackTouchId)
+                        {
+                            _fallbackMouseDown = false;
+                            _lastFallbackBounds = monBounds;
+                            _lastFallbackNx = nx;
+                            _lastFallbackNy = ny;
+                            _lastFallbackFlip = flip180;
+                            fallbackActionToSend = 2; // LEFTUP (even on cancel)
+                        }
+                    }
+                }
+                else
                 {
                     uint pid = id > 9 ? 9u : (uint)id;
+
                     // Convert any existing DOWN contacts to UPDATE so all held fingers stay valid together
                     List<uint> existingIds = new List<uint>(_activeTouches.Keys);
                     for (int i = 0; i < existingIds.Count; i++)
@@ -220,61 +460,135 @@ namespace SecondScreen
                         uint eid = existingIds[i];
                         if (eid == pid) continue;
                         Win32.POINTER_TOUCH_INFO held = _activeTouches[eid];
-                        held.pointerInfo.pointerFlags = 0x00020000u | 0x00000002u | 0x00000004u; // UPDATE | INRANGE | INCONTACT
+                        held.pointerInfo.pointerFlags = POINTER_FLAG_UPDATE | POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT;
+                        held.pointerInfo.ptPixelLocationRaw = default(Win32.POINT);
+                        held.rcContactRaw = default(Win32.RECT);
                         _activeTouches[eid] = held;
+                    }
+
+                    // Re-DOWN guard: if pid was left active (e.g., lost browser pointerup), lift cleanly before new DOWN
+                    if (action == 0 && _activeTouches.ContainsKey(pid))
+                    {
+                        Win32.POINTER_TOUCH_INFO stale = _activeTouches[pid];
+                        stale.pointerInfo.pointerFlags = POINTER_FLAG_UP;
+                        stale.pointerInfo.ptPixelLocationRaw = default(Win32.POINT);
+                        stale.rcContactRaw = default(Win32.RECT);
+                        _activeTouches[pid] = stale;
+                        Win32.POINTER_TOUCH_INFO[] liftArr = new Win32.POINTER_TOUCH_INFO[_activeTouches.Count];
+                        _activeTouches.Values.CopyTo(liftArr, 0);
+                        int liftErr;
+                        bool liftOk = InjectTouchWithRetry(liftArr, out liftErr);
+                        RecordTouchOutcomeLocked(liftOk, liftErr);
+                        _lastTouchInjectTick = Stopwatch.GetTimestamp();
+                        _activeTouches.Remove(pid);
+                        if (!liftOk) _activeTouches.Clear();
                     }
 
                     Win32.POINTER_TOUCH_INFO cur = new Win32.POINTER_TOUCH_INFO();
                     cur.pointerInfo.pointerType = 2; // PT_TOUCH
                     cur.pointerInfo.pointerId = pid;
-                    cur.pointerInfo.ptPixelLocation.X = px;
-                    cur.pointerInfo.ptPixelLocation.Y = py;
-                    cur.touchMask = 0x00000001u | 0x00000004u; // CONTACTAREA | PRESSURE
-                    cur.rcContact = new Win32.RECT(px - 4, py - 4, px + 4, py + 4);
+                    cur.pointerInfo.ptPixelLocation.X = cpx;
+                    cur.pointerInfo.ptPixelLocation.Y = cpy;
+                    cur.touchMask = 0x00000001u | 0x00000002u | 0x00000004u; // CONTACTAREA | ORIENTATION | PRESSURE
+                    cur.rcContact = new Win32.RECT(rL, rT, rR, rB);
+                    cur.orientation = 90u;
                     cur.pressure = (uint)Math.Max(1, Math.Min(1024, (int)(pressure * 1024f)));
 
                     bool removing = false;
                     if (action == 0)
                     {
-                        cur.pointerInfo.pointerFlags = 0x00010000u | 0x00000002u | 0x00000004u; // DOWN | INRANGE | INCONTACT
-                        if (_activeTouches.Count < 10 || _activeTouches.ContainsKey(pid))
+                        cur.pointerInfo.pointerFlags = POINTER_FLAG_DOWN | POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT;
+                        if (_activeTouches.Count < 10)
                             _activeTouches[pid] = cur;
                     }
                     else if (action == 1)
                     {
                         if (!_activeTouches.ContainsKey(pid))
                         {
-                            cur.pointerInfo.pointerFlags = 0x00010000u | 0x00000002u | 0x00000004u;
+                            cur.pointerInfo.pointerFlags = POINTER_FLAG_DOWN | POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT;
                             if (_activeTouches.Count < 10) _activeTouches[pid] = cur;
                         }
                         else
                         {
-                            cur.pointerInfo.pointerFlags = 0x00020000u | 0x00000002u | 0x00000004u; // UPDATE | INRANGE | INCONTACT
+                            cur.pointerInfo.pointerFlags = POINTER_FLAG_UPDATE | POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT;
                             _activeTouches[pid] = cur;
                         }
                     }
                     else
                     {
                         removing = true;
-                        if (!_activeTouches.ContainsKey(pid)) return;
-                        cur.pointerInfo.pointerFlags = action == 3
-                            ? (0x00040000u | 0x00000020u) // UP | CANCELED
-                            : 0x00040000u;                // UP
+                        Win32.POINTER_TOUCH_INFO prev;
+                        if (!_activeTouches.TryGetValue(pid, out prev)) return;
+
+                        // Microsoft InjectTouchInput contract: POINTER_FLAG_UP MUST match the preceding UPDATE's
+                        // exact ptPixelLocation (otherwise ERROR_INVALID_PARAMETER=87 cancels all touches).
+                        if (action == 2 && (prev.pointerInfo.ptPixelLocation.X != cpx || prev.pointerInfo.ptPixelLocation.Y != cpy))
+                        {
+                            Win32.POINTER_TOUCH_INFO upd = cur;
+                            upd.pointerInfo.pointerFlags = POINTER_FLAG_UPDATE | POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT;
+                            _activeTouches[pid] = upd;
+                            Win32.POINTER_TOUCH_INFO[] moveArr = new Win32.POINTER_TOUCH_INFO[_activeTouches.Count];
+                            _activeTouches.Values.CopyTo(moveArr, 0);
+                            int moveErr;
+                            bool moveOk = InjectTouchWithRetry(moveArr, out moveErr);
+                            RecordTouchOutcomeLocked(moveOk, moveErr);
+                            if (moveOk)
+                            {
+                                _lastTouchInjectTick = Stopwatch.GetTimestamp();
+                                prev = upd;
+                            }
+                            else
+                            {
+                                cur.pointerInfo.ptPixelLocation = prev.pointerInfo.ptPixelLocation;
+                                cur.rcContact = prev.rcContact;
+                            }
+                        }
+                        else
+                        {
+                            cur.pointerInfo.ptPixelLocation = prev.pointerInfo.ptPixelLocation;
+                            cur.rcContact = prev.rcContact;
+                        }
+
+                        cur.pointerInfo.pointerFlags = (action == 3)
+                            ? (POINTER_FLAG_UP | POINTER_FLAG_CANCELED)
+                            : POINTER_FLAG_UP;
                         _activeTouches[pid] = cur;
                     }
 
                     Win32.POINTER_TOUCH_INFO[] contacts = new Win32.POINTER_TOUCH_INFO[_activeTouches.Count];
                     _activeTouches.Values.CopyTo(contacts, 0);
-                    bool ok = contacts.Length > 0 && Win32.InjectTouchInput((uint)contacts.Length, contacts);
-                    if (removing) _activeTouches.Remove(pid);
+                    int touchErr;
+                    bool ok = InjectTouchWithRetry(contacts, out touchErr);
+                    RecordTouchOutcomeLocked(ok, touchErr);
+                    _lastTouchInjectTick = Stopwatch.GetTimestamp();
+                    if (removing)
+                    {
+                        _activeTouches.Remove(pid);
+                    }
+                    if (_touchHeartbeatTimer != null)
+                    {
+                        try
+                        {
+                            if (ok && _activeTouches.Count > 0) _touchHeartbeatTimer.Change(40, 40);
+                            else _touchHeartbeatTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                        }
+                        catch { }
+                    }
                     if (ok) return;
+
                     _activeTouches.Clear();
+                    if (_touchHeartbeatTimer != null)
+                    {
+                        try { _touchHeartbeatTimer.Change(Timeout.Infinite, Timeout.Infinite); } catch { }
+                    }
+                    return;
                 }
             }
 
-            // Seamless fallback to virtual-desktop mouse drag if OS blocks touch injection
-            byte mAct = action == 0 ? (byte)1 : ((action == 2 || action == 3) ? (byte)2 : (byte)0);
-            InjectMouse(monBounds, mAct, 0, nx, ny, 0, flip180);
+            if (fallbackActionToSend != 255)
+            {
+                InjectMouse(monBounds, fallbackActionToSend, 0, nx, ny, 0, flip180);
+            }
         }
 
         private static bool IsExtendedKey(ushort vk)
@@ -307,6 +621,38 @@ namespace SecondScreen
             inp[1].type = 1; inp[1].u.ki.wVk = vk; inp[1].u.ki.dwFlags = IsExtendedKey(vk) ? KEYEVENTF_EXTENDEDKEY : 0u;
             inp[2].type = 1; inp[2].u.ki.wVk = vk; inp[2].u.ki.dwFlags = (IsExtendedKey(vk) ? KEYEVENTF_EXTENDEDKEY : 0u) | KEYEVENTF_KEYUP;
             inp[3].type = 1; inp[3].u.ki.wVk = 0x11; inp[3].u.ki.dwFlags = KEYEVENTF_KEYUP;
+            Win32.SendInput((uint)inp.Length, inp, Marshal.SizeOf(typeof(Win32.INPUT)));
+        }
+
+        public void InjectSystemGesture(string gesture)
+        {
+            if (string.IsNullOrEmpty(gesture)) return;
+            ushort[] chord = null;
+            if (gesture == "task_view") chord = new ushort[] { 0x5B, 0x09 };                // LWin + Tab
+            else if (gesture == "show_desktop") chord = new ushort[] { 0x5B, 0x44 };       // LWin + D
+            else if (gesture == "switch_next") chord = new ushort[] { 0x12, 0x09 };        // Alt + Tab
+            else if (gesture == "switch_prev") chord = new ushort[] { 0x12, 0x10, 0x09 };  // Alt + Shift + Tab
+            else if (gesture == "desk_next") chord = new ushort[] { 0x5B, 0x11, 0x27 };    // LWin + Ctrl + Right
+            else if (gesture == "desk_prev") chord = new ushort[] { 0x5B, 0x11, 0x25 };    // LWin + Ctrl + Left
+            else if (gesture == "quick_settings") chord = new ushort[] { 0x5B, 0x41 };     // LWin + A
+            if (chord == null) return;
+
+            int n = chord.Length;
+            Win32.INPUT[] inp = new Win32.INPUT[n * 2];
+            for (int i = 0; i < n; i++)
+            {
+                ushort vk = chord[i];
+                inp[i].type = 1;
+                inp[i].u.ki.wVk = vk;
+                inp[i].u.ki.dwFlags = IsExtendedKey(vk) ? KEYEVENTF_EXTENDEDKEY : 0u;
+            }
+            for (int i = 0; i < n; i++)
+            {
+                ushort vk = chord[n - 1 - i];
+                inp[n + i].type = 1;
+                inp[n + i].u.ki.wVk = vk;
+                inp[n + i].u.ki.dwFlags = (IsExtendedKey(vk) ? KEYEVENTF_EXTENDEDKEY : 0u) | KEYEVENTF_KEYUP;
+            }
             Win32.SendInput((uint)inp.Length, inp, Marshal.SizeOf(typeof(Win32.INPUT)));
         }
 
@@ -364,6 +710,20 @@ namespace SecondScreen
             }
             catch { }
             return ok;
+        }
+
+        public void Dispose()
+        {
+            lock (_touchLock)
+            {
+                _disposed = true;
+            }
+            ClearActiveTouches();
+            if (_touchHeartbeatTimer != null)
+            {
+                try { _touchHeartbeatTimer.Dispose(); } catch { }
+                _touchHeartbeatTimer = null;
+            }
         }
     }
 }

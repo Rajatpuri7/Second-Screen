@@ -27,6 +27,7 @@ namespace SecondScreen
         public const uint FILE_ATTR_SUDOVDA     = 0xA0000080; // NORMAL | NO_BUFFERING | WRITE_THROUGH
 
         public const uint QDC_ONLY_ACTIVE_PATHS = 2;
+        public const uint SDC_TOPOLOGY_INTERNAL = 0x00000001;
         public const uint SDC_TOPOLOGY_EXTEND   = 0x00000004;
         public const uint SDC_APPLY             = 0x00000080;
         public const uint SDC_USE_SUPPLIED_DISPLAY_CONFIG = 0x00000020;
@@ -448,6 +449,12 @@ namespace SecondScreen
         public static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
 
         [DllImport("user32.dll")]
+        public static extern IntPtr WindowFromPoint(POINT point);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr GetParent(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
         public static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
 
         [DllImport("user32.dll")]
@@ -636,9 +643,11 @@ namespace SecondScreen
             int sSrc = Marshal.SizeOf(typeof(DISPLAYCONFIG_SOURCE_DEVICE_NAME));
             int sInp = Marshal.SizeOf(typeof(INPUT));
             int sMove = Marshal.SizeOf(typeof(DXGI_OUTDUPL_MOVE_RECT));
-            if (sAdd != 56 || sOut != 12 || sPath != 72 || sMode != 64 || sSrc != 84 || sInp != 40 || sMove != 24)
+            int sPi = Marshal.SizeOf(typeof(POINTER_INFO));
+            int sPti = Marshal.SizeOf(typeof(POINTER_TOUCH_INFO));
+            if (sAdd != 56 || sOut != 12 || sPath != 72 || sMode != 64 || sSrc != 84 || sInp != 40 || sMove != 24 || sPi != 96 || sPti != 144)
             {
-                return string.Format("STRUCT_MISMATCH add={0}(56) out={1}(12) path={2}(72) mode={3}(64) src={4}(84) inp={5}(40) move={6}(24)", sAdd, sOut, sPath, sMode, sSrc, sInp, sMove);
+                return string.Format("STRUCT_MISMATCH add={0}(56) out={1}(12) path={2}(72) mode={3}(64) src={4}(84) inp={5}(40) move={6}(24) pi={7}(96) pti={8}(144)", sAdd, sOut, sPath, sMode, sSrc, sInp, sMove, sPi, sPti);
             }
             return "OK";
         }
