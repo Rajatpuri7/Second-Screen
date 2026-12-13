@@ -51,15 +51,30 @@ an individual is officially representing the community in public spaces.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the project maintainers by opening a private security or maintainer
-report on GitHub. All complaints will be reviewed and investigated promptly and
-fairly.
+reported to the project maintainer privately via [Rajatpuri7 on GitHub](https://github.com/Rajatpuri7).
+Please do **not** use GitHub Security Advisories for non-security conduct reports.
+All complaints will be reviewed and investigated promptly and fairly.
+
+## Enforcement Guidelines
+
+Community leaders will follow these Community Impact Guidelines in determining
+the consequences for any action they deem in violation of this Code of Conduct:
+
+1. **Correction:** Private written warning clarifying the violation for use of
+   inappropriate language or other behavior deemed unprofessional.
+2. **Warning:** A warning with consequences for continued behavior following a
+   single incident or series of actions, including temporary restriction from
+   interaction with the people involved.
+3. **Temporary Ban:** A temporary ban from any sort of interaction or public
+   communication with the community for a specified period of time.
+4. **Permanent Ban:** A permanent ban from any sort of public interaction within
+   the community for a pattern of violation, sustained harassment, or severe abuse.
 
 ## Attribution
 
 This Code of Conduct is adapted from the [Contributor Covenant][homepage],
 version 2.1, available at
-[https://www.contributor-covenant.org/version/2/1/code_of_conduct.html][v2.1].
+[https://www.contributor-covenant.org/version/2/1/code_of_conduct/][v2.1].
 
 [homepage]: https://www.contributor-covenant.org
-[v2.1]: https://www.contributor-covenant.org/version/2/1/code_of_conduct.html
+[v2.1]: https://www.contributor-covenant.org/version/2/1/code_of_conduct/

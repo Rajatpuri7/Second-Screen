@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Build-time high-DPI restrained macOS Sequoia squircle icon generator for Second Screen."""
 import io
 import math

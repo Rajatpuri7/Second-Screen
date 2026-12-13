@@ -1,9 +1,12 @@
-Second Screen — Third-Party Software Notices and Attribution
+Second Screen â€” Third-Party Software Notices and Attribution
 ============================================================
 
 Second Screen itself (all source files under src/, ui/, packaging/, tests/,
-build.ps1, Launch-SecondScreen.ps1, and Start-SecondScreen.cmd) is licensed
+build.ps1, Launch-SecondScreen.ps1, Start-SecondScreen.cmd,
+driver/install-driver.cmd, and driver/uninstall-driver.cmd) is licensed
 under the MIT License (SPDX-License-Identifier: MIT). See LICENSE.
+Inline UI iconography in ui/host.html and ui/client.html includes icons
+adapted from Feather Icons (MIT) and Lucide Icons (ISC); see Section 3 below.
 
 Second Screen bundles two separate, unmodified third-party utility/driver
 components under driver/ to enable on-demand virtual Windows displays. They
@@ -23,14 +26,29 @@ Files:
   - driver/sudovda.cer   (CN=sudovda@su.mk, SHA-1: 3C918FC73525AD8B1521B6DB26B71F694277CC49)
     SHA-256: 6accdcd519f6179d967db4eaa20ecf25a732ba30e87f4cffebc768b2c13c9007
 
-Upstream repository: https://github.com/SudoMaker/SudoVDA
+Upstream source repository: https://github.com/SudoMaker/SudoVDA
+  (commit a4b09fa2, 2025-04-14, author: Yukino Song / ClassicOldSong / SudoMaker)
+Lineage: SudoMaker/SudoVDA -> VirtualDrivers/Virtual-Display-Driver (Copyright (c) 2024 Virtual Display, MIT)
+  -> roshkins/IddSampleDriver -> microsoft/Windows-driver-samples (IddCx sample)
+Binary package provenance: Prebuilt driver v1.10.9.289 (2025-07-14), re-signed
+  2025-07-13 via ClassicOldSong/Apollo (commit 1ad24d2d). SudoVDA remains
+  independently licensed under MS-PL and SudoMaker's MIT/CC0 grant (not
+  Apollo's GPL-3.0) and is invoked strictly across Windows UMDF device boundaries.
+Certificate scope: driver/sudovda.cer (CN=sudovda@su.mk, SHA-1
+  3C918FC73525AD8B1521B6DB26B71F694277CC49) is restricted to Code Signing EKU
+  (1.3.6.1.5.5.7.3.3), has no CA Basic Constraint, and expires 2030-07-13.
+
 Upstream licensing:
-  - SudoMaker modifications: Dual-licensed under MIT and CC0 1.0 / Public Domain
-    ("MIT and CC0 or Public Domain (for changes I made, please consult Microsoft
-    for their license), choose the least restrictive option.")
-  - Underlying driver framework sample: Microsoft Windows Driver Samples
-    (Indirect Display Driver / IddCx sample), licensed under the Microsoft
-    Public License (MS-PL), reproduced verbatim below.
+  - SudoMaker modifications (including driver/SudoVDA.* and IOCTL wire constants
+    in src/Win32Interop.cs): Dual-licensed under MIT and CC0 1.0 / Public Domain.
+    Second Screen elects CC0 1.0 Universal / Public Domain for SudoMaker's
+    modifications, retaining SudoMaker's warranty disclaimer:
+    PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.
+  - Underlying Microsoft driver framework sample & fork attribution:
+    Copyright (c) 2015 Microsoft
+    Copyright (c) Microsoft Corporation
+    Copyright (c) 2024 Virtual Display (MIT)
+    Licensed under the Microsoft Public License (MS-PL), reproduced verbatim below.
 
 Microsoft Public License (MS-PL)
 
@@ -89,12 +107,149 @@ File:
   - driver/nefconc.exe   (v1.12.0.0)
     SHA-256: 9dba1f1a9e2b21843c4a0ca6c6ffa9e747250dd6e42c8c14325ca069ad43ea8f
 
-Upstream repository: https://github.com/nefarius/nefcon
+Upstream repository: https://github.com/nefarius/nefcon/releases/tag/v1.12.0
 License: MIT License (SPDX-License-Identifier: MIT)
 
 MIT License
 
 Copyright (c) 2018-2025 Nefarius Software Solutions e.U.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Libraries statically compiled into driver/nefconc.exe (v1.12.0):
+  - Argh! (https://github.com/adishavit/argh) — BSD-3-Clause
+  - colorwin (https://github.com/jrebacz/colorwin, vendored in nefcon/src/colorwin.hpp) — MIT
+  - easylogging++ (https://github.com/abumq/easyloggingpp) — MIT
+  - Microsoft Detours (https://github.com/microsoft/Detours) — MIT
+  - Microsoft WIL (https://github.com/microsoft/wil) — MIT
+  - neflib v1.0.1 (https://github.com/nefarius/neflib) — MIT
+  - scope_guard (https://github.com/ricab/scope_guard) — The Unlicense
+
+--- Argh! (BSD-3-Clause) ---
+Copyright (c) 2016, Adi Shavit 
+All rights reserved. 
+
+Redistribution and use in source and binary forms, with or without 
+modification, are permitted provided that the following conditions are met: 
+
+ * Redistributions of source code must retain the above copyright notice, 
+   this list of conditions and the following disclaimer. 
+ * Redistributions in binary form must reproduce the above copyright 
+   notice, this list of conditions and the following disclaimer in the 
+   documentation and/or other materials provided with the distribution. 
+ * Neither the name of  nor the names of its contributors may be used to 
+   endorse or promote products derived from this software without specific 
+   prior written permission. 
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" 
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE 
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE 
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE 
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR 
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF 
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS 
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN 
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) 
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE 
+POSSIBILITY OF SUCH DAMAGE.
+
+--- Static MIT Libraries in nefconc.exe ---
+Copyright (c) 2016 Jeff Rebacz (colorwin)
+Copyright (c) 2012-present @abumq (Majid Q.) (easylogging++)
+Copyright (c) Microsoft Corporation. All rights reserved. (Microsoft Detours)
+Copyright (c) Microsoft Corporation. All rights reserved. (Microsoft WIL)
+Copyright (c) 2024 Benjamin Höglinger-Stelzer (neflib)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------------------------
+3. Inline UI Iconography (ui/host.html and ui/client.html)
+------------------------------------------------------------------------------
+Selected UI icons (alert-triangle, shield, moon, volume-2, maximize, copy,
+monitor, chevron-right, sun, hand) are adapted from Feather Icons and
+Lucide Icons under their respective MIT and ISC licenses reproduced below.
+
+--- Feather Icons (MIT) ---
+The MIT License (MIT)
+
+Copyright (c) 2013-2023 Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--- Lucide Icons (ISC) ---
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

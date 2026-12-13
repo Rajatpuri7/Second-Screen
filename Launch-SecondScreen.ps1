@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 <#
 .SYNOPSIS
   Zero-dependency, Windows 11 Smart-App-Control-safe launcher for Second Screen.
