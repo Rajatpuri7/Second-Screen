@@ -396,6 +396,8 @@ namespace SecondScreen
                 }
                 if (p == "/api/arrange")
                 {
+                    if (string.Equals(_topo.CurrentTopologyMode, "clone", StringComparison.OrdinalIgnoreCase))
+                        return JsonMsg(false, "Switch to Extend mode to arrange displays.");
                     string gdi = JsonStr(j, "gdi");
                     int slotNum = JsonInt(j, "slot", 0);
                     if (string.IsNullOrEmpty(gdi) && slotNum >= 1 && slotNum <= MaxSlots)
@@ -430,7 +432,7 @@ namespace SecondScreen
                 if (p == "/api/topology")
                 {
                     string msg;
-                    bool ok = _topo.SetTopologyMode(JsonStr(j, "mode"), out msg);
+                    bool ok = SwitchTopologyMode(JsonStr(j, "mode"), out msg);
                     PushStatusToHostUi();
                     return JsonMsg(ok, msg);
                 }
@@ -609,6 +611,20 @@ namespace SecondScreen
                     PushStatusToHostUi();
                     return JsonMsg(true, "Disconnected display " + slot);
                 }
+                if (p == "/api/slot/standby")
+                {
+                    int slot = JsonInt(j, "slot", 1);
+                    bool standby = JsonBool(j, "standby", true);
+                    StreamSession ss = null;
+                    lock (_slotLock)
+                    {
+                        if (slot >= 1 && slot <= MaxSlots) ss = _slots[slot - 1];
+                    }
+                    string msg = "Display not connected";
+                    bool ok = ss != null && ss.SetStandby(standby, out msg);
+                    PushStatusToHostUi();
+                    return JsonMsg(ok, msg);
+                }
                 if (p == "/api/blank")
                 {
                     BlankLaptopScreen();
@@ -627,7 +643,7 @@ namespace SecondScreen
                 if (p == "/api/firewall/fix")
                 {
                     string msg;
-                    bool ok = _net.FixFirewallElevated(out msg);
+                    bool ok = _net.FixFirewallElevated(_baseDir, out msg);
                     PushStatusToHostUi();
                     return JsonMsg(ok, msg);
                 }
@@ -1305,7 +1321,8 @@ namespace SecondScreen
                             _topo,
                             delegate(byte[] bin) { ws.SendBinary(bin); },
                             delegate(string txt) { ws.SendText(txt); },
-                            delegate(StreamSession s) { ReleaseSlot(s); });
+                            delegate(StreamSession s) { ReleaseSlot(s); },
+                            delegate() { PushStatusToHostUi(); });
                         _slots[slotIdx] = session;
                         _slotWs[slotIdx] = ws;
                     }
@@ -1356,7 +1373,7 @@ namespace SecondScreen
                             ushort decMs = BitConverter.ToUInt16(payload, 5);
                             session.HandleAck(fid, decMs);
                         }
-                        else if ((ptype == 0x10 || ptype == 0x11 || ptype == 0x12) && session.TouchEnabled)
+                        else if ((ptype == 0x10 || ptype == 0x11 || ptype == 0x12) && session.TouchEnabled && !session.IsStandby)
                         {
                             _input.HandleBinaryInput(payload, session.Bounds, session.IsInputFlipped180);
                         }
@@ -1369,6 +1386,13 @@ namespace SecondScreen
                         {
                             explicitDisconnect = true;
                             break;
+                        }
+                        else if (mt == "standby")
+                        {
+                            bool en = JsonBool(msg, "enabled", false);
+                            string smsg;
+                            session.SetStandby(en, out smsg);
+                            PushStatusToHostUi();
                         }
                         else if (mt == "keyframe") session.RequestKeyFrame();
                         else if (mt == "codec") { session.SetCodecPreference(JsonStr(msg, "codec")); PushStatusToHostUi(); }
@@ -1408,6 +1432,17 @@ namespace SecondScreen
                                     PushStatusToHostUi();
                             }
                         }
+                        else if (mt == "fit_screen" && !session.IsStandby)
+                        {
+                            int fw = JsonInt(msg, "width", 0);
+                            int fh = JsonInt(msg, "height", 0);
+                            if (fw >= 480 && fw <= 2560 && fh >= 480 && fh <= 2160)
+                            {
+                                string fmsg;
+                                if (session.QueueDisplayFit(fw, fh, _gdiLabels, _gdiSlots, out fmsg))
+                                    PushStatusToHostUi();
+                            }
+                        }
                         else if (mt == "clip_set" && ClipboardSyncEnabled)
                         {
                             string txt = JsonStr(msg, "text");
@@ -1432,6 +1467,11 @@ namespace SecondScreen
                             else if (sk == "undo") vk = 0x5A;
                             else if (sk == "redo") vk = 0x59;
                             if (vk != 0) _input.InjectCtrlShortcut(vk);
+                        }
+                        else if (mt == "gesture" && session.TouchEnabled && !session.IsStandby)
+                        {
+                            string gk = JsonStr(msg, "name");
+                            if (!string.IsNullOrEmpty(gk)) _input.InjectSystemGesture(gk);
                         }
                     }
                 }
@@ -1464,12 +1504,148 @@ namespace SecondScreen
                             // REQ-04 / REQ-06: Unexpected drop enters 20s grace window, then force-detaches SudoVDA
                             session.DetachClientForGrace(ReconnectGraceSeconds);
                             ReconcileAudioAfterDisconnect();
+                            ReconcileTopologyAfterDisconnect();
                             PushStatusToHostUi();
                         }
                     }
                 }
                 ws.Dispose();
             }
+        }
+
+        private void ReconcileTopologyAfterDisconnect()
+        {
+            bool anySlot = false;
+            lock (_slotLock)
+            {
+                for (int i = 0; i < MaxSlots; i++)
+                {
+                    StreamSession s = _slots[i];
+                    if (s != null && s.IsRunning)
+                    {
+                        anySlot = true;
+                        break;
+                    }
+                }
+            }
+            if (!anySlot && !string.Equals(_topo.CurrentTopologyMode, "extend", StringComparison.OrdinalIgnoreCase))
+            {
+                string ignored;
+                _topo.SetTopologyMode("extend", out ignored);
+            }
+        }
+
+        private bool SwitchTopologyMode(string mode, out string message)
+        {
+            string m = (mode ?? "extend").ToLowerInvariant();
+            if (m != "extend" && m != "clone" && m != "external" && m != "internal")
+            {
+                message = "Unknown topology mode: " + mode;
+                return false;
+            }
+
+            List<StreamSession> active = new List<StreamSession>();
+            int nonStandby = 0;
+            lock (_slotLock)
+            {
+                for (int i = 0; i < MaxSlots; i++)
+                {
+                    StreamSession s = _slots[i];
+                    if (s != null && s.IsRunning)
+                    {
+                        active.Add(s);
+                        if (!s.IsStandby) nonStandby++;
+                    }
+                }
+            }
+
+            if (m == "clone")
+            {
+                if (active.Count == 0)
+                {
+                    message = "Connect a display first to mirror your screen.";
+                    return false;
+                }
+                if (!_topo.SetTopologyMode("clone", out message)) return false;
+                string firstErr = null;
+                for (int i = 0; i < active.Count; i++)
+                {
+                    string sm;
+                    if (!active[i].QueueTopologyMode(true, _gdiLabels, _gdiSlots, out sm) && firstErr == null)
+                        firstErr = sm;
+                }
+                if (firstErr != null)
+                {
+                    string ignored;
+                    _topo.SetTopologyMode("extend", out ignored);
+                    for (int i = 0; i < active.Count; i++)
+                        active[i].QueueTopologyMode(false, _gdiLabels, _gdiSlots, out ignored);
+                    message = firstErr;
+                    return false;
+                }
+                message = "Mirroring This PC";
+                return true;
+            }
+
+            if (m == "extend")
+            {
+                if (!_topo.SetTopologyMode("extend", out message)) return false;
+                string firstErr = null;
+                for (int i = 0; i < active.Count; i++)
+                {
+                    if (active[i].IsMirrored)
+                    {
+                        string sm;
+                        if (!active[i].QueueTopologyMode(false, _gdiLabels, _gdiSlots, out sm) && firstErr == null)
+                            firstErr = sm;
+                    }
+                    else
+                    {
+                        active[i].NotifyBoundsChanged();
+                    }
+                }
+                if (firstErr != null)
+                {
+                    message = firstErr;
+                    return false;
+                }
+                message = "Extended Desktop";
+                return true;
+            }
+
+            if (m == "external")
+            {
+                if (nonStandby == 0)
+                {
+                    message = "Connect an active display first for External Only.";
+                    return false;
+                }
+                if (string.Equals(_topo.CurrentTopologyMode, "clone", StringComparison.OrdinalIgnoreCase))
+                {
+                    string em;
+                    if (!_topo.SetTopologyMode("extend", out em))
+                    {
+                        message = em;
+                        return false;
+                    }
+                    for (int i = 0; i < active.Count; i++)
+                    {
+                        if (active[i].IsMirrored && !active[i].QueueTopologyMode(false, _gdiLabels, _gdiSlots, out em))
+                        {
+                            message = em;
+                            return false;
+                        }
+                    }
+                }
+            }
+
+            bool ok = _topo.SetTopologyMode(m, out message);
+            if (ok)
+            {
+                for (int i = 0; i < active.Count; i++)
+                    active[i].NotifyBoundsChanged();
+            }
+            return ok;
         }
 
         private void ReconcileAudioAfterDisconnect()
@@ -1518,6 +1694,7 @@ namespace SecondScreen
                 s.Dispose();
             }
             ReconcileAudioAfterDisconnect();
+            ReconcileTopologyAfterDisconnect();
         }
 
         private void ReleaseSlot(StreamSession s)
@@ -1543,6 +1720,7 @@ namespace SecondScreen
             CleanupSlotLabels(s);
             s.Dispose();
             ReconcileAudioAfterDisconnect();
+            ReconcileTopologyAfterDisconnect();
             PushStatusToHostUi();
         }
 
@@ -1596,15 +1774,18 @@ namespace SecondScreen
                     {
                         activeCount++;
                         slotsJson.AppendFormat(CultureInfo.InvariantCulture,
-                            "{{\"slot\":{0},\"connected\":true,\"name\":\"{1}\",\"form\":\"{2}\",\"gdi\":\"{3}\",\"width\":{4},\"height\":{5},\"fps_target\":{6},\"fps\":{7:F1},\"cap_ms\":{8:F1},\"enc_ms\":{9:F1},\"rtt_ms\":{10:F1},\"mbps\":{11:F2},\"codec\":\"{12}\",\"req_codec\":\"{13}\",\"capture\":\"{14}\",\"transport\":\"{15}\",\"ip\":\"{16}\",\"touch\":{17},\"frames\":{18},\"dropped\":{19},\"err\":\"{20}\",\"abr_q\":{21},\"orient\":{22}}}",
+                            "{{\"slot\":{0},\"connected\":true,\"name\":\"{1}\",\"form\":\"{2}\",\"gdi\":\"{3}\",\"width\":{4},\"height\":{5},\"fps_target\":{6},\"fps\":{7:F1},\"cap_ms\":{8:F1},\"enc_ms\":{9:F1},\"rtt_ms\":{10:F1},\"mbps\":{11:F2},\"codec\":\"{12}\",\"req_codec\":\"{13}\",\"capture\":\"{14}\",\"transport\":\"{15}\",\"ip\":\"{16}\",\"touch\":{17},\"frames\":{18},\"dropped\":{19},\"err\":\"{20}\",\"abr_q\":{21},\"orient\":{22},\"standby\":{23},\"mirrored\":{24}}}",
                             s.SlotId, Esc(s.Caps.DeviceName), Esc(s.Caps.FormFactor),
                             Esc(s.Monitor != null ? s.Monitor.GdiDeviceName : ""),
-                            s.Caps.Width, s.Caps.Height, s.Caps.RefreshRate,
+                            s.StreamWidth > 0 ? s.StreamWidth : s.Caps.Width,
+                            s.StreamHeight > 0 ? s.StreamHeight : s.Caps.Height,
+                            s.Caps.RefreshRate,
                             s.LiveFps, s.CaptureMs, s.EncodeMs, s.RttMs, s.BitrateMbps,
                             Esc(s.ActiveCodec), Esc(s.RequestedCodec), Esc(s.CaptureEngine),
                             Esc(s.Caps.Transport), Esc(s.Caps.RemoteIp),
                             s.TouchEnabled ? "true" : "false", s.FramesSent, s.FramesDropped, Esc(s.LastStreamError),
-                            s.AbrQuality, s.OrientationDegrees);
+                            s.AbrQuality, s.IsMirrored ? 0 : s.OrientationDegrees,
+                            s.IsStandby ? "true" : "false", s.IsMirrored ? "true" : "false");
                     }
                 }
             }
@@ -1655,25 +1836,20 @@ namespace SecondScreen
             string curPin;
             lock (_authLock) { curPin = SessionPin; }
 
-            // SEC-02 & SEC-03: Dedicated port 47890 only (Port 80 dropped); ADB-safe explicit /screen on loopback
             string baseUrl = string.Format(CultureInfo.InvariantCulture, "http://{0}:{1}", _net.LanIp, boundPort);
             string qrUrl = baseUrl + "/?token=" + SessionToken;
             string mdnsUrl = string.Format(CultureInfo.InvariantCulture, "http://secondscreen.local:{0}", boundPort);
-            string usbUrl = _net.AdbReverseActive
-                ? string.Format(CultureInfo.InvariantCulture, "http://127.0.0.1:{0}/screen", boundPort)
-                : (!string.IsNullOrEmpty(_net.UsbIp) ? string.Format(CultureInfo.InvariantCulture, "http://{0}:{1}", _net.UsbIp, boundPort) : "");
-            string usbQrUrl = _net.AdbReverseActive
-                ? string.Format(CultureInfo.InvariantCulture, "http://127.0.0.1:{0}/screen?token={1}", boundPort, SessionToken)
-                : (!string.IsNullOrEmpty(_net.UsbIp) ? string.Format(CultureInfo.InvariantCulture, "http://{0}:{1}/?token={2}", _net.UsbIp, boundPort, SessionToken) : "");
+            string usbUrl = !string.IsNullOrEmpty(_net.UsbIp) ? string.Format(CultureInfo.InvariantCulture, "http://{0}:{1}", _net.UsbIp, boundPort) : "";
+            string usbQrUrl = !string.IsNullOrEmpty(_net.UsbIp) ? string.Format(CultureInfo.InvariantCulture, "http://{0}:{1}/?token={2}", _net.UsbIp, boundPort, SessionToken) : "";
 
             string hotspotUrl = !string.IsNullOrEmpty(_net.HotspotIp)
                 ? string.Format(CultureInfo.InvariantCulture, "http://{0}:{1}", _net.HotspotIp, boundPort)
                 : "";
 
             return string.Format(CultureInfo.InvariantCulture,
-                "{{\"host\":\"{0}\",\"lan_ip\":\"{1}\",\"lan_candidates\":{2},\"usb_ip\":\"{3}\",\"usb_url\":\"{4}\",\"usb_qr_url\":\"{5}\",\"adb_usb\":{6},\"port\":{7},\"url\":\"{8}\",\"mdns_url\":\"{9}\",\"qr_url\":\"{10}\",\"pin\":\"{11}\",\"require_pin\":{12},\"firewall_blocked\":{13},\"firewall_ok\":{14},\"firewall_reason\":\"{15}\",\"driver_installed\":{16},\"driver_open\":{17},\"driver_proto\":\"{18}\",\"active_clients\":{19},\"monitor_count\":{20},\"topology\":\"{21}\",\"follow_cursor\":{22},\"clipboard_sync\":{23},\"audio_mode\":\"{24}\",\"audio_slot\":{25},\"audio_ready\":{26},\"pending_pairs\":{27},\"slots\":{28},\"displays\":{29},\"wifi_ssid\":\"{30}\",\"wifi_band\":\"{31}\",\"network_public\":{32},\"hotspot_ip\":\"{33}\",\"hotspot_url\":\"{34}\"}}",
+                "{{\"host\":\"{0}\",\"lan_ip\":\"{1}\",\"lan_candidates\":{2},\"usb_ip\":\"{3}\",\"usb_url\":\"{4}\",\"usb_qr_url\":\"{5}\",\"adb_usb\":{6},\"port\":{7},\"url\":\"{8}\",\"mdns_url\":\"{9}\",\"qr_url\":\"{10}\",\"pin\":\"{11}\",\"require_pin\":{12},\"firewall_blocked\":{13},\"firewall_ok\":{14},\"firewall_reason\":\"{15}\",\"driver_installed\":{16},\"driver_open\":{17},\"driver_proto\":\"{18}\",\"active_clients\":{19},\"monitor_count\":{20},\"topology\":\"{21}\",\"follow_cursor\":{22},\"clipboard_sync\":{23},\"audio_mode\":\"{24}\",\"audio_slot\":{25},\"audio_ready\":{26},\"pending_pairs\":{27},\"slots\":{28},\"displays\":{29},\"wifi_ssid\":\"{30}\",\"wifi_band\":\"{31}\",\"network_public\":{32},\"hotspot_ip\":\"{33}\",\"hotspot_url\":\"{34}\",\"usb_network_public\":{35},\"touch_ok\":{36},\"touch_fail\":{37},\"touch_err\":{38}}}",
                 Esc(_net.HostName), Esc(_net.LanIp), candJson.ToString(), Esc(_net.UsbIp), Esc(usbUrl), Esc(usbQrUrl),
-                _net.AdbReverseActive ? "true" : "false",
+                "false",
                 boundPort, Esc(baseUrl), Esc(mdnsUrl), Esc(qrUrl), Esc(curPin),
                 RequirePin ? "true" : "false",
                 _net.FirewallBlocked ? "true" : "false",
@@ -1688,7 +1864,9 @@ namespace SecondScreen
                 pairsJson.ToString(), slotsJson.ToString(), dispJson.ToString(),
                 Esc(_net.WifiSsid), Esc(_net.WifiBand),
                 _net.NetworkIsPublic ? "true" : "false",
-                Esc(_net.HotspotIp), Esc(hotspotUrl));
+                Esc(_net.HotspotIp), Esc(hotspotUrl),
+                _net.UsbNetworkIsPublic ? "true" : "false",
+                _input.TouchInjectOkCount, _input.TouchInjectFailCount, _input.LastTouchError);
         }
 
         private bool GetDriverInstalledCached()
@@ -1704,6 +1882,8 @@ namespace SecondScreen
 
         private string ApplyLayoutPreset(string preset)
         {
+            if (string.Equals(_topo.CurrentTopologyMode, "clone", StringComparison.OrdinalIgnoreCase))
+                return "Switch to Extend mode to arrange displays.";
             List<StreamSession> active = new List<StreamSession>();
             lock (_slotLock)
             {
@@ -1910,6 +2090,7 @@ namespace SecondScreen
             }
 
             for (int i = 1; i <= MaxSlots; i++) DisconnectSlot(i);
+            try { _input.Dispose(); } catch { }
             _audio.Dispose();
             _net.Dispose();
             _vda.Dispose();

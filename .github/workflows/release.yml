@@ -90,7 +90,7 @@ jobs:
           $iso = Join-Path $env:TEMP "ss_rel_portable"
           if (Test-Path $iso) { Remove-Item $iso -Recurse -Force }
           Expand-Archive -Path $zipPath -DestinationPath $iso -Force
-          foreach ($req in @("SecondScreen.exe","Start-SecondScreen.cmd","Launch-SecondScreen.ps1","LICENSE","NOTICE","SECURITY.md","USER_GUIDE.md","driver\SudoVDA.dll","driver\nefconc.exe","driver\install-driver.cmd","driver\uninstall-driver.cmd")) {
+          foreach ($req in @("SecondScreen.exe","Start-SecondScreen.cmd","Launch-SecondScreen.ps1","LICENSE","NOTICE","SECURITY.md","USER_GUIDE.md","driver\SudoVDA.dll","driver\nefconc.exe","driver\install-driver.cmd","driver\allow-firewall.cmd","driver\uninstall-driver.cmd")) {
             if (-not (Test-Path (Join-Path $iso $req))) {
               throw "Missing required portable release file: $req"
             }
@@ -135,7 +135,7 @@ jobs:
           if (Test-Path $instDir) { Remove-Item $instDir -Recurse -Force }
           $pi = Start-Process -FilePath $setupPath -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=`"$instDir`"" -Wait -PassThru
           if ($pi.ExitCode -ne 0) { throw "Release installer failed: $($pi.ExitCode)" }
-          foreach ($req in @("SecondScreen.exe","Start-SecondScreen.cmd","Launch-SecondScreen.ps1","LICENSE","NOTICE","SECURITY.md","USER_GUIDE.md","driver\SudoVDA.dll","unins000.exe")) {
+          foreach ($req in @("SecondScreen.exe","Start-SecondScreen.cmd","Launch-SecondScreen.ps1","LICENSE","NOTICE","SECURITY.md","USER_GUIDE.md","driver\SudoVDA.dll","driver\allow-firewall.cmd","unins000.exe")) {
             if (-not (Test-Path (Join-Path $instDir $req))) {
               throw "Missing installed release file: $req"
             }

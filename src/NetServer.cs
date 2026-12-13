@@ -376,9 +376,11 @@ namespace SecondScreen
 
         private int _activeLanConns = 0;
         private int _activeLoopbackConns = 0;
+        private int _fwFixInFlight = 0;
         private long _lastOnDemandRefreshTick = 0;
 
         private HashSet<string> _allowedLocalIps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private HashSet<string> _usbAdapterIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private List<Tuple<uint, uint>> _usbSubnets = new List<Tuple<uint, uint>>();
         private List<IPAddress> _beaconBroadcasts = new List<IPAddress>();
 
@@ -389,12 +391,50 @@ namespace SecondScreen
         public string WifiSsid { get; private set; }
         public string WifiBand { get; private set; }
         public bool NetworkIsPublic { get; private set; }
+        public bool UsbNetworkIsPublic { get; private set; }
         public List<string> LanCandidates { get; private set; }
-        public bool AdbReverseActive { get; private set; }
         public string HostName { get; private set; }
         public bool FirewallBlocked { get; private set; }
         public bool FirewallOk { get; private set; }
         public string FirewallReason { get; private set; }
+
+        [ComImport, Guid("DCB00000-570F-4A9B-8D69-199FDBA5723B"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+        private interface INetworkListManager
+        {
+            [return: MarshalAs(UnmanagedType.Interface)] IEnumerable GetNetworks(int Flags);
+            [return: MarshalAs(UnmanagedType.Interface)] INetwork GetNetwork(Guid gdNetworkId);
+            [return: MarshalAs(UnmanagedType.Interface)] IEnumerable GetNetworkConnections();
+            [return: MarshalAs(UnmanagedType.Interface)] INetworkConnection GetNetworkConnection(Guid gdNetworkConnectionId);
+        }
+
+        [ComImport, Guid("DCB00002-570F-4A9B-8D69-199FDBA5723B"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+        private interface INetwork
+        {
+            [return: MarshalAs(UnmanagedType.BStr)] string GetName();
+            void SetName([MarshalAs(UnmanagedType.BStr)] string szNetworkNewName);
+            [return: MarshalAs(UnmanagedType.BStr)] string GetDescription();
+            void SetDescription([MarshalAs(UnmanagedType.BStr)] string szDescription);
+            Guid GetNetworkId();
+            int GetDomainType();
+            [return: MarshalAs(UnmanagedType.Interface)] IEnumerable GetNetworkConnections();
+            void GetTimeCreatedAndConnected(out uint pdwLowDateTimeCreated, out uint pdwHighDateTimeCreated, out uint pdwLowDateTimeConnected, out uint pdwHighDateTimeConnected);
+            bool IsConnectedToInternet { get; }
+            bool IsConnected { get; }
+            int GetConnectivity();
+            int GetCategory();
+        }
+
+        [ComImport, Guid("DCB00005-570F-4A9B-8D69-199FDBA5723B"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+        private interface INetworkConnection
+        {
+            [return: MarshalAs(UnmanagedType.Interface)] INetwork GetNetwork();
+            bool IsConnectedToInternet { get; }
+            bool IsConnected { get; }
+            int GetConnectivity();
+            Guid GetConnectionId();
+            Guid GetAdapterId();
+            int GetDomainType();
+        }
 
         [DllImport("wlanapi.dll")]
         private static extern uint WlanOpenHandle(uint dwClientVersion, IntPtr pReserved, out uint pdwNegotiatedVersion, out IntPtr phClientHandle);
@@ -650,10 +690,19 @@ namespace SecondScreen
             return false;
         }
 
+        private static string NormalizeAdapterGuid(string rawId)
+        {
+            string s = (rawId ?? "").Trim();
+            if (s.Length == 0) return "";
+            if (!s.StartsWith("{", StringComparison.Ordinal)) s = "{" + s + "}";
+            return s.ToUpperInvariant();
+        }
+
         public void RefreshNetworkAddresses()
         {
             List<KeyValuePair<int, string>> ranked = new List<KeyValuePair<int, string>>();
             HashSet<string> allowedIps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> usbAdapterIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             List<Tuple<uint, uint>> usbSubnets = new List<Tuple<uint, uint>>();
             List<IPAddress> beaconBcasts = new List<IPAddress>();
             HashSet<string> seenBcasts = new HashSet<string>(StringComparer.Ordinal);
@@ -673,6 +722,12 @@ namespace SecondScreen
 
                     string desc = (nic.Description + " " + nic.Name).ToLowerInvariant();
                     if (IsExcludedAdapter(desc)) continue;
+
+                    if (IsUsbTetheringAdapter(nic.NetworkInterfaceType, desc, ""))
+                    {
+                        string aid = NormalizeAdapterGuid(nic.Id);
+                        if (aid.Length > 0) usbAdapterIds.Add(aid);
+                    }
 
                     IPInterfaceProperties props = nic.GetIPProperties();
                     bool hasIpv4Gateway = false;
@@ -700,6 +755,8 @@ namespace SecondScreen
 
                         if (IsUsbTetheringAdapter(nic.NetworkInterfaceType, desc, ip))
                         {
+                            string aid = NormalizeAdapterGuid(nic.Id);
+                            if (aid.Length > 0) usbAdapterIds.Add(aid);
                             if (string.IsNullOrEmpty(usb)) usb = ip;
                             try
                             {
@@ -760,6 +817,7 @@ namespace SecondScreen
             lock (_netLock)
             {
                 _allowedLocalIps = allowedIps;
+                _usbAdapterIds = usbAdapterIds;
                 _usbSubnets = usbSubnets;
                 _beaconBroadcasts = beaconBcasts;
             }
@@ -842,34 +900,78 @@ namespace SecondScreen
             WifiBand = band;
         }
 
-        private static void QueryNetworkCategories(out bool anyPublic, out bool anyPrivate)
+        private void QueryNetworkCategories(out bool anyPublic, out bool anyPrivate, out bool usbPublic)
         {
             anyPublic = false;
             anyPrivate = false;
-            object nlm = null;
+            usbPublic = false;
+
+            HashSet<string> usbIds;
+            lock (_netLock) { usbIds = new HashSet<string>(_usbAdapterIds, StringComparer.OrdinalIgnoreCase); }
+
+            INetworkListManager mgr = null;
             try
             {
                 Type t = Type.GetTypeFromCLSID(new Guid("DCB00C01-570F-4A9B-8D69-199FDBA5723B"));
                 if (t == null) return;
-                nlm = Activator.CreateInstance(t);
-                if (nlm == null) return;
-                object nets = t.InvokeMember("GetNetworks", BindingFlags.InvokeMethod, null, nlm, new object[] { 1 });
-                IEnumerable en = nets as IEnumerable;
-                if (en != null)
+                mgr = Activator.CreateInstance(t) as INetworkListManager;
+                if (mgr == null) return;
+
+                try
                 {
-                    foreach (object net in en)
+                    IEnumerable conns = mgr.GetNetworkConnections();
+                    if (conns != null)
                     {
-                        if (net == null) continue;
+                        foreach (object obj in conns)
+                        {
+                            INetworkConnection conn = obj as INetworkConnection;
+                            INetwork net = null;
+                            try
+                            {
+                                if (conn == null) continue;
+                                string aid = conn.GetAdapterId().ToString("B").ToUpperInvariant();
+                                net = conn.GetNetwork();
+                                if (net == null) continue;
+                                int cat = net.GetCategory();
+                                if (usbIds.Contains(aid))
+                                {
+                                    if (cat == 0) usbPublic = true;
+                                }
+                                else
+                                {
+                                    if (cat == 0) anyPublic = true;
+                                    else anyPrivate = true;
+                                }
+                            }
+                            catch { }
+                            finally
+                            {
+                                if (net != null) { try { Marshal.FinalReleaseComObject(net); } catch { } }
+                                if (obj != null) { try { Marshal.FinalReleaseComObject(obj); } catch { } }
+                            }
+                        }
+                        return;
+                    }
+                }
+                catch { }
+
+                IEnumerable nets = mgr.GetNetworks(1);
+                if (nets != null)
+                {
+                    foreach (object obj in nets)
+                    {
+                        INetwork net = obj as INetwork;
                         try
                         {
-                            int cat = Convert.ToInt32(net.GetType().InvokeMember("GetCategory", BindingFlags.InvokeMethod, null, net, null), CultureInfo.InvariantCulture);
+                            if (net == null) continue;
+                            int cat = net.GetCategory();
                             if (cat == 0) anyPublic = true;
                             else anyPrivate = true;
                         }
                         catch { }
                         finally
                         {
-                            try { Marshal.FinalReleaseComObject(net); } catch { }
+                            if (obj != null) { try { Marshal.FinalReleaseComObject(obj); } catch { } }
                         }
                     }
                 }
@@ -877,7 +979,7 @@ namespace SecondScreen
             catch { }
             finally
             {
-                if (nlm != null) { try { Marshal.FinalReleaseComObject(nlm); } catch { } }
+                if (mgr != null) { try { Marshal.FinalReleaseComObject(mgr); } catch { } }
             }
         }
 
@@ -1023,13 +1125,36 @@ namespace SecondScreen
         /// Detects stale Action=Block rules on powershell.exe / SecondScreen.exe and missing port allow rules
         /// strictly for our bound TCP port (47890-47899).
         /// </summary>
+        private void ApplyFirewallState(bool lanPublicBlocked, bool usbPublicBlocked, bool blockedPrivate, bool privateBlocked)
+        {
+            NetworkIsPublic = lanPublicBlocked;
+            UsbNetworkIsPublic = usbPublicBlocked;
+            FirewallBlocked = blockedPrivate;
+            FirewallOk = !privateBlocked && !lanPublicBlocked && !usbPublicBlocked;
+
+            if (usbPublicBlocked && !lanPublicBlocked && !privateBlocked)
+                FirewallReason = "USB cable network is set to Public — click Allow Access so your USB device can connect without Wi-Fi.";
+            else if (usbPublicBlocked && lanPublicBlocked && !privateBlocked)
+                FirewallReason = "USB and Wi-Fi networks are set to Public — click Allow Access for USB, and switch trusted Wi-Fi to Private in Windows Settings.";
+            else if (lanPublicBlocked && !privateBlocked)
+                FirewallReason = "This Wi-Fi is set to Public — switch trusted home/office Wi-Fi to Private in Windows Settings so devices can connect.";
+            else if (privateBlocked)
+                FirewallReason = "Windows Firewall is blocking devices on your network from connecting.";
+            else
+                FirewallReason = "Ready";
+        }
+
         public void RefreshFirewallStatus()
         {
             bool blockedPrivate = false;
+            bool blockedPublic = false;
             bool hasAllowPrivate = false;
-            bool anyPublic = false;
-            bool anyPrivate = false;
-            QueryNetworkCategories(out anyPublic, out anyPrivate);
+            bool hasAllowUsbPublic = false;
+            bool anyPublic;
+            bool anyPrivate;
+            bool usbPublic;
+            QueryNetworkCategories(out anyPublic, out anyPrivate, out usbPublic);
+            bool lanPublicBlocked = anyPublic && !anyPrivate;
 
             try
             {
@@ -1041,12 +1166,7 @@ namespace SecondScreen
                 {
                     if (rk == null)
                     {
-                        NetworkIsPublic = anyPublic && !anyPrivate;
-                        FirewallBlocked = false;
-                        FirewallOk = !NetworkIsPublic;
-                        FirewallReason = NetworkIsPublic
-                            ? "This network is set to Public — switch trusted home/office Wi-Fi to Private in Windows Settings so devices can connect."
-                            : "Ready";
+                        ApplyFirewallState(lanPublicBlocked, usbPublic && !string.IsNullOrEmpty(UsbIp), false, false);
                         return;
                     }
                     string[] names = rk.GetValueNames();
@@ -1064,7 +1184,8 @@ namespace SecondScreen
 
                         bool hasProfileField = val.IndexOf("Profile=", StringComparison.OrdinalIgnoreCase) >= 0;
                         bool appliesPrivate = !hasProfileField || val.IndexOf("Profile=Private", StringComparison.OrdinalIgnoreCase) >= 0;
-                        if (!appliesPrivate) continue;
+                        bool appliesPublic = !hasProfileField || val.IndexOf("Profile=Public", StringComparison.OrdinalIgnoreCase) >= 0;
+                        if (!appliesPrivate && !appliesPublic) continue;
 
                         string appVal = ExtractRuleField(val, "|App=");
                         bool appMatchesHost = !string.IsNullOrEmpty(appVal) &&
@@ -1077,7 +1198,8 @@ namespace SecondScreen
                             bool coversOurPort = !RuleHasLocalPort(val) || RuleCoversPort(val, _port);
                             if (coversOurPort && (appMatchesHost || (isPowershellHost && appMatchesPs)))
                             {
-                                blockedPrivate = true;
+                                if (appliesPrivate) blockedPrivate = true;
+                                if (appliesPublic) blockedPublic = true;
                             }
                         }
                         else if (val.IndexOf("Action=Allow", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -1086,9 +1208,17 @@ namespace SecondScreen
                                 (string.IsNullOrEmpty(appVal) || appMatchesHost || (isPowershellHost && appMatchesPs));
                             bool allowsAppAny = (appMatchesHost || (isPowershellHost && appMatchesPs)) &&
                                 val.IndexOf("LPort", StringComparison.OrdinalIgnoreCase) < 0;
-                            if (allowsPort || allowsAppAny)
+                            if (appliesPrivate && (allowsPort || allowsAppAny))
                             {
                                 hasAllowPrivate = true;
+                            }
+                            if (appliesPublic && allowsPort &&
+                                (val.IndexOf("IfType=Lan", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                 val.IndexOf("IfType=Wired", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                 val.IndexOf("IfType=", StringComparison.OrdinalIgnoreCase) < 0 ||
+                                 val.IndexOf("Second Screen TCP (USB Wired)", StringComparison.OrdinalIgnoreCase) >= 0))
+                            {
+                                hasAllowUsbPublic = true;
                             }
                         }
                     }
@@ -1096,27 +1226,12 @@ namespace SecondScreen
             }
             catch
             {
-                NetworkIsPublic = anyPublic && !anyPrivate;
-                FirewallBlocked = false;
-                FirewallOk = !NetworkIsPublic;
-                FirewallReason = NetworkIsPublic
-                    ? "This network is set to Public — switch trusted home/office Wi-Fi to Private in Windows Settings so devices can connect."
-                    : "Ready";
+                ApplyFirewallState(lanPublicBlocked, usbPublic && !string.IsNullOrEmpty(UsbIp), false, false);
                 return;
             }
 
-            bool publicBlocked = anyPublic && !anyPrivate;
-            bool privateBlocked = blockedPrivate || !hasAllowPrivate;
-            NetworkIsPublic = publicBlocked;
-            FirewallBlocked = blockedPrivate;
-            FirewallOk = !privateBlocked && !publicBlocked;
-
-            if (publicBlocked && !privateBlocked)
-                FirewallReason = "This Wi-Fi is set to Public — switch trusted home/office Wi-Fi to Private in Windows Settings so devices can connect.";
-            else if (FirewallBlocked || !hasAllowPrivate)
-                FirewallReason = "Windows Firewall is blocking devices on your network from connecting.";
-            else
-                FirewallReason = "Ready";
+            bool usbPublicBlocked = usbPublic && !string.IsNullOrEmpty(UsbIp) && (!hasAllowUsbPublic || blockedPublic);
+            ApplyFirewallState(lanPublicBlocked, usbPublicBlocked, blockedPrivate, blockedPrivate || !hasAllowPrivate);
         }
 
         private static string ExtractRuleField(string rule, string prefix)
@@ -1168,37 +1283,69 @@ namespace SecondScreen
             return false;
         }
 
-        public bool FixFirewallElevated(out string message)
+        private static string ResolveFirewallScriptPath(string baseDir)
         {
-            // SEC-02: Removes ONLY Private/Domain Query User Block rules for powershell.exe / SecondScreen.exe,
-            // cleans duplicate Second Screen rules, and adds tightly scoped LocalSubnet allow rules strictly for
-            // TCP 47890-47899, UDP 47891, UDP 5353 (Profile Private,Domain). NEVER flips Public Wi-Fi to Private
-            // and NEVER touches Port 80 or personal rules.
-            string script =
-                "$ErrorActionPreference='SilentlyContinue'; " +
-                "Get-NetFirewallRule | Where-Object { ($_.Name -like '*Query User*powershell.exe' -or $_.Name -like '*Query User*SecondScreen.exe') -and $_.Action -eq 'Block' -and $_.Direction -eq 'Inbound' -and ($_.Profile -eq 'Private' -or $_.Profile -eq 'Domain') } | Remove-NetFirewallRule -ErrorAction SilentlyContinue; " +
-                "$key='HKLM:\\SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\FirewallRules'; " +
-                "$props=Get-ItemProperty -Path $key; " +
-                "foreach($p in $props.PSObject.Properties){ " +
-                "  if(($p.Name -like '*Query User*powershell.exe' -or $p.Name -like '*Query User*SecondScreen.exe') -and ($p.Value -is [string]) -and $p.Value -match 'Action=Block' -and ($p.Value -match 'Profile=Private' -or $p.Value -match 'Profile=Domain') -and ($p.Value -notmatch 'Profile=Public')){ " +
-                "    Remove-ItemProperty -Path $key -Name $p.Name -ErrorAction SilentlyContinue " +
-                "  } " +
-                "}; " +
-                "Get-NetFirewallRule -DisplayName 'Second Screen*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue; " +
-                "New-NetFirewallRule -DisplayName 'Second Screen TCP (LAN)' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 47890-47899 -RemoteAddress LocalSubnet -Profile Private,Domain | Out-Null; " +
-                "New-NetFirewallRule -DisplayName 'Second Screen Discovery UDP (LAN)' -Direction Inbound -Action Allow -Protocol UDP -LocalPort 47891 -RemoteAddress LocalSubnet -Profile Private,Domain | Out-Null; " +
-                "New-NetFirewallRule -DisplayName 'Second Screen mDNS UDP (LAN)' -Direction Inbound -Action Allow -Protocol UDP -LocalPort 5353 -RemoteAddress LocalSubnet -Profile Private,Domain | Out-Null;";
-
+            if (string.IsNullOrEmpty(baseDir)) return null;
             try
             {
-                string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+                string direct = Path.Combine(baseDir, "driver", "allow-firewall.cmd");
+                if (File.Exists(direct)) return direct;
+                string parent = Path.GetFullPath(Path.Combine(baseDir, "..", "driver", "allow-firewall.cmd"));
+                if (File.Exists(parent)) return parent;
+            }
+            catch { }
+            return null;
+        }
+
+        public bool FixFirewallElevated(string baseDir, out string message)
+        {
+            // SEC-02: Removes ONLY Private/Domain Query User Block rules for powershell.exe / SecondScreen.exe,
+            // cleans duplicate Second Screen rules, adds tightly scoped LocalSubnet allow rules strictly for
+            // TCP 47890-47899, UDP 47891, UDP 5353 (Profile Private,Domain) plus wired-only TCP (Profile Public),
+            // and sets ONLY active USB tethering adapters to Private + metric 500 so they never disrupt Wi-Fi/LAN internet.
+            // NEVER flips Public Wi-Fi or wired LAN adapters to Private and NEVER touches Port 80 or personal rules.
+            if (Interlocked.CompareExchange(ref _fwFixInFlight, 1, 0) != 0)
+            {
+                message = "Firewall setup is already waiting for approval.";
+                return false;
+            }
+
+            string tempCmd = null;
+            try
+            {
+                string cmdPath = ResolveFirewallScriptPath(baseDir);
+                if (string.IsNullOrEmpty(cmdPath))
+                {
+                    tempCmd = Path.Combine(Path.GetTempPath(), "SecondScreen-AllowFirewall.cmd");
+                    string inlinePs =
+                        "$ErrorActionPreference='SilentlyContinue'; " +
+                        "Get-NetFirewallRule | Where-Object { ($_.Name -like '*Query User*powershell.exe' -or $_.Name -like '*Query User*SecondScreen.exe') -and $_.Action -eq 'Block' -and $_.Direction -eq 'Inbound' -and ($_.Profile -eq 'Private' -or $_.Profile -eq 'Domain') } | Remove-NetFirewallRule -ErrorAction SilentlyContinue; " +
+                        "$key='HKLM:\\SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\FirewallRules'; " +
+                        "$props=Get-ItemProperty -Path $key; " +
+                        "foreach($p in $props.PSObject.Properties){ if(($p.Name -like '*Query User*powershell.exe' -or $p.Name -like '*Query User*SecondScreen.exe') -and ($p.Value -is [string]) -and $p.Value -match 'Action=Block' -and ($p.Value -match 'Profile=Private' -or $p.Value -match 'Profile=Domain') -and ($p.Value -notmatch 'Profile=Public')){ Remove-ItemProperty -Path $key -Name $p.Name -ErrorAction SilentlyContinue } }; " +
+                        "Get-NetFirewallRule -DisplayName 'Second Screen*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue; " +
+                        "New-NetFirewallRule -DisplayName 'Second Screen TCP (LAN)' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 47890-47899 -RemoteAddress LocalSubnet -Profile Private,Domain | Out-Null; " +
+                        "New-NetFirewallRule -DisplayName 'Second Screen TCP (USB Wired)' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 47890-47899 -RemoteAddress LocalSubnet -InterfaceType Wired -Profile Public | Out-Null; " +
+                        "New-NetFirewallRule -DisplayName 'Second Screen Discovery UDP (LAN)' -Direction Inbound -Action Allow -Protocol UDP -LocalPort 47891 -RemoteAddress LocalSubnet -Profile Private,Domain | Out-Null; " +
+                        "New-NetFirewallRule -DisplayName 'Second Screen mDNS UDP (LAN)' -Direction Inbound -Action Allow -Protocol UDP -LocalPort 5353 -RemoteAddress LocalSubnet -Profile Private,Domain | Out-Null; " +
+                        "Get-NetAdapter | Where-Object { $_.Status -eq 'Up' -and ($_.InterfaceDescription -match 'Remote NDIS|RNDIS|USB NCM|USBNCM|CDC NCM|Apple Mobile Device Ethernet') -and ($_.InterfaceDescription -notmatch 'Wireless|Wi-Fi|WiFi|WLAN|GbE|Gigabit|Dock|802\\.11') } | ForEach-Object { Set-NetConnectionProfile -InterfaceIndex $_.ifIndex -NetworkCategory Private -ErrorAction SilentlyContinue; Set-NetIPInterface -InterfaceIndex $_.ifIndex -InterfaceMetric 500 -ErrorAction SilentlyContinue }";
+                    string cmdBody =
+                        "@echo off\r\nsetlocal\r\n\"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -ExecutionPolicy Bypass -Command \"" +
+                        inlinePs + "\" >nul 2>&1\r\nexit /b 0\r\n";
+                    File.WriteAllText(tempCmd, cmdBody, new UTF8Encoding(false));
+                    cmdPath = tempCmd;
+                }
+
                 ProcessStartInfo psi = new ProcessStartInfo();
-                psi.FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
-                psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " + encoded;
+                psi.FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+                psi.Arguments = "/c \"\"" + cmdPath + "\"\"";
+                psi.WorkingDirectory = Path.GetDirectoryName(cmdPath);
+                psi.WindowStyle = ProcessWindowStyle.Hidden;
                 psi.UseShellExecute = true;
                 psi.Verb = "runas";
                 Process p = Process.Start(psi);
                 if (p != null) p.WaitForExit(15000);
+                RefreshNetworkAddresses();
                 RefreshFirewallStatus();
                 if (FirewallOk)
                 {
@@ -1218,111 +1365,23 @@ namespace SecondScreen
                 message = "Firewall setup cancelled: " + ex.Message;
                 return false;
             }
-        }
-
-        private static bool IsSafeAdbSerial(string serial)
-        {
-            if (string.IsNullOrEmpty(serial) || serial.Length > 64) return false;
-            for (int i = 0; i < serial.Length; i++)
+            finally
             {
-                char c = serial[i];
-                bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
-                          c == '.' || c == '_' || c == '-' || c == ':';
-                if (!ok) return false;
+                if (!string.IsNullOrEmpty(tempCmd))
+                {
+                    try { if (File.Exists(tempCmd)) File.Delete(tempCmd); } catch { }
+                }
+                Interlocked.Exchange(ref _fwFixInFlight, 0);
             }
-            return true;
         }
 
         private void UsbWatcherLoop()
         {
-            string adbPath = FindAdbPath();
             while (_running)
             {
                 RefreshNetworkAddresses();
                 RefreshFirewallStatus();
-                if (!string.IsNullOrEmpty(adbPath))
-                {
-                    try
-                    {
-                        string devs = RunSilent(adbPath, "devices", 2000);
-                        bool hasUsbDev = false;
-                        if (!string.IsNullOrEmpty(devs))
-                        {
-                            string[] lines = devs.Split('\n');
-                            for (int i = 1; i < lines.Length; i++)
-                            {
-                                string ln = lines[i].Trim();
-                                if (ln.EndsWith("\tdevice") && !ln.Contains(":"))
-                                {
-                                    string serial = ln.Split('\t')[0].Trim();
-                                    if (IsSafeAdbSerial(serial))
-                                    {
-                                        hasUsbDev = true;
-                                        RunSilent(adbPath, string.Format(CultureInfo.InvariantCulture, "-s {0} reverse tcp:{1} tcp:{1}", serial, _port), 2000);
-                                    }
-                                }
-                            }
-                        }
-                        AdbReverseActive = hasUsbDev;
-                    }
-                    catch { AdbReverseActive = false; }
-                }
                 for (int i = 0; i < 30 && _running; i++) Thread.Sleep(100);
-            }
-        }
-
-        private static string FindAdbPath()
-        {
-            string bdir = EmbeddedAssets.BaseDir ?? AppDomain.CurrentDomain.BaseDirectory;
-            string[] candidates = new string[]
-            {
-                Path.Combine(bdir, "adb.exe"),
-                Path.Combine(bdir, "tools", "adb.exe")
-            };
-            for (int i = 0; i < candidates.Length; i++)
-            {
-                if (File.Exists(candidates[i])) return candidates[i];
-            }
-            string envPath = Environment.GetEnvironmentVariable("PATH") ?? "";
-            foreach (string dir in envPath.Split(';'))
-            {
-                if (string.IsNullOrEmpty(dir)) continue;
-                try
-                {
-                    string p = Path.Combine(dir.Trim(), "adb.exe");
-                    if (File.Exists(p)) return p;
-                }
-                catch { }
-            }
-            return null;
-        }
-
-        private static string RunSilent(string exe, string args, int timeoutMs)
-        {
-            ProcessStartInfo psi = new ProcessStartInfo(exe, args);
-            psi.CreateNoWindow = true;
-            psi.UseShellExecute = false;
-            psi.RedirectStandardOutput = true;
-            psi.RedirectStandardError = true;
-            StringBuilder sb = new StringBuilder();
-            using (Process p = new Process())
-            {
-                p.StartInfo = psi;
-                p.OutputDataReceived += delegate(object s, DataReceivedEventArgs e)
-                {
-                    if (e.Data != null) lock (sb) { sb.AppendLine(e.Data); }
-                };
-                p.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e) { };
-                if (!p.Start()) return "";
-                p.BeginOutputReadLine();
-                p.BeginErrorReadLine();
-                if (!p.WaitForExit(timeoutMs))
-                {
-                    try { p.Kill(); } catch { }
-                    return "";
-                }
-                p.WaitForExit();
-                lock (sb) { return sb.ToString(); }
             }
         }
 
@@ -1363,6 +1422,7 @@ namespace SecondScreen
                     try
                     {
                         client.NoDelay = true;
+                        try { client.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true); } catch { }
                         client.SendBufferSize = 131072;
                         client.ReceiveBufferSize = 65536;
                         try { Win32.SetHandleInformation(client.Client.Handle, 1u, 0u); } catch { }

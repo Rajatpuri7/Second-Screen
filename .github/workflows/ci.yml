@@ -63,7 +63,7 @@ jobs:
           if (Test-Path $iso) { Remove-Item $iso -Recurse -Force }
           Expand-Archive -Path "dist\SecondScreen-Portable-win64.zip" -DestinationPath $iso -Force
 
-          foreach ($req in @("SecondScreen.exe","Start-SecondScreen.cmd","Launch-SecondScreen.ps1","LICENSE","NOTICE","SECURITY.md","USER_GUIDE.md","driver\SudoVDA.dll","driver\nefconc.exe","driver\install-driver.cmd","driver\uninstall-driver.cmd")) {
+          foreach ($req in @("SecondScreen.exe","Start-SecondScreen.cmd","Launch-SecondScreen.ps1","LICENSE","NOTICE","SECURITY.md","USER_GUIDE.md","driver\SudoVDA.dll","driver\nefconc.exe","driver\install-driver.cmd","driver\allow-firewall.cmd","driver\uninstall-driver.cmd")) {
             if (-not (Test-Path (Join-Path $iso $req))) {
               throw "Missing required portable file: $req"
             }
@@ -119,7 +119,7 @@ jobs:
           $pi = Start-Process -FilePath $setup.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=`"$instDir`"" -Wait -PassThru
           if ($pi.ExitCode -ne 0) { throw "Silent install failed with exit code $($pi.ExitCode)" }
 
-          foreach ($req in @("SecondScreen.exe","Start-SecondScreen.cmd","Launch-SecondScreen.ps1","LICENSE","NOTICE","SECURITY.md","USER_GUIDE.md","driver\SudoVDA.dll","unins000.exe")) {
+          foreach ($req in @("SecondScreen.exe","Start-SecondScreen.cmd","Launch-SecondScreen.ps1","LICENSE","NOTICE","SECURITY.md","USER_GUIDE.md","driver\SudoVDA.dll","driver\allow-firewall.cmd","unins000.exe")) {
             if (-not (Test-Path (Join-Path $instDir $req))) {
               throw "Missing installed file: $req"
             }
