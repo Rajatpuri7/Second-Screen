@@ -1251,31 +1251,33 @@ namespace SecondScreen
             byte[] vmhd = FullBox("vmhd", 0, 1, new byte[8]);
             byte[] dinf = Box("dinf", FullBox("dref", 0, 0, U32(1), FullBox("url ", 0, 1)));
 
-            MemoryStream avcCs = new MemoryStream();
-            avcCs.WriteByte(1);
-            avcCs.WriteByte(sps.Length > 1 ? sps[1] : (byte)66);
-            avcCs.WriteByte(sps.Length > 2 ? sps[2] : (byte)0xE0);
-            avcCs.WriteByte(sps.Length > 3 ? sps[3] : (byte)31);
-            avcCs.WriteByte(0xFF); avcCs.WriteByte(0xE1);
-            avcCs.WriteByte((byte)(sps.Length >> 8)); avcCs.WriteByte((byte)sps.Length);
-            avcCs.Write(sps, 0, sps.Length);
-            avcCs.WriteByte(1);
-            avcCs.WriteByte((byte)(pps.Length >> 8)); avcCs.WriteByte((byte)pps.Length);
-            avcCs.Write(pps, 0, pps.Length);
+            using (MemoryStream avcCs = new MemoryStream())
+            {
+                avcCs.WriteByte(1);
+                avcCs.WriteByte(sps.Length > 1 ? sps[1] : (byte)66);
+                avcCs.WriteByte(sps.Length > 2 ? sps[2] : (byte)0xE0);
+                avcCs.WriteByte(sps.Length > 3 ? sps[3] : (byte)31);
+                avcCs.WriteByte(0xFF); avcCs.WriteByte(0xE1);
+                avcCs.WriteByte((byte)(sps.Length >> 8)); avcCs.WriteByte((byte)sps.Length);
+                avcCs.Write(sps, 0, sps.Length);
+                avcCs.WriteByte(1);
+                avcCs.WriteByte((byte)(pps.Length >> 8)); avcCs.WriteByte((byte)pps.Length);
+                avcCs.Write(pps, 0, pps.Length);
 
-            byte[] avc1Hdr = new byte[78];
-            avc1Hdr[7] = 1; avc1Hdr[24] = (byte)(w >> 8); avc1Hdr[25] = (byte)w; avc1Hdr[26] = (byte)(h >> 8); avc1Hdr[27] = (byte)h;
-            WriteU32BE(avc1Hdr, 28, 0x00480000); WriteU32BE(avc1Hdr, 32, 0x00480000); avc1Hdr[41] = 1; avc1Hdr[75] = 24; avc1Hdr[76] = 0xFF; avc1Hdr[77] = 0xFF;
-            byte[] stbl = Box("stbl", FullBox("stsd", 0, 0, U32(1), Box("avc1", avc1Hdr, Box("avcC", avcCs.ToArray()))),
-                FullBox("stts", 0, 0, U32(0)), FullBox("stsc", 0, 0, U32(0)), FullBox("stsz", 0, 0, U32(0), U32(0)), FullBox("stco", 0, 0, U32(0)));
-            byte[] trak = Box("trak", tkhd, Box("mdia", mdhd, hdlr, Box("minf", vmhd, dinf, stbl)));
+                byte[] avc1Hdr = new byte[78];
+                avc1Hdr[7] = 1; avc1Hdr[24] = (byte)(w >> 8); avc1Hdr[25] = (byte)w; avc1Hdr[26] = (byte)(h >> 8); avc1Hdr[27] = (byte)h;
+                WriteU32BE(avc1Hdr, 28, 0x00480000); WriteU32BE(avc1Hdr, 32, 0x00480000); avc1Hdr[41] = 1; avc1Hdr[75] = 24; avc1Hdr[76] = 0xFF; avc1Hdr[77] = 0xFF;
+                byte[] stbl = Box("stbl", FullBox("stsd", 0, 0, U32(1), Box("avc1", avc1Hdr, Box("avcC", avcCs.ToArray()))),
+                    FullBox("stts", 0, 0, U32(0)), FullBox("stsc", 0, 0, U32(0)), FullBox("stsz", 0, 0, U32(0), U32(0)), FullBox("stco", 0, 0, U32(0)));
+                byte[] trak = Box("trak", tkhd, Box("mdia", mdhd, hdlr, Box("minf", vmhd, dinf, stbl)));
 
-            byte[] trexBody = new byte[20]; WriteU32BE(trexBody, 0, 1); WriteU32BE(trexBody, 4, 1);
-            byte[] moov = Box("moov", mvhd, trak, Box("mvex", FullBox("trex", 0, 0, trexBody)));
-            byte[] res = new byte[ftyp.Length + moov.Length];
-            Buffer.BlockCopy(ftyp, 0, res, 0, ftyp.Length);
-            Buffer.BlockCopy(moov, 0, res, ftyp.Length, moov.Length);
-            return res;
+                byte[] trexBody = new byte[20]; WriteU32BE(trexBody, 0, 1); WriteU32BE(trexBody, 4, 1);
+                byte[] moov = Box("moov", mvhd, trak, Box("mvex", FullBox("trex", 0, 0, trexBody)));
+                byte[] res = new byte[ftyp.Length + moov.Length];
+                Buffer.BlockCopy(ftyp, 0, res, 0, ftyp.Length);
+                Buffer.BlockCopy(moov, 0, res, ftyp.Length, moov.Length);
+                return res;
+            }
         }
 
         private static byte[] U32(uint v) { return new byte[] { (byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8), (byte)v }; }

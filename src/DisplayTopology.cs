@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -407,7 +408,8 @@ namespace SecondScreen
             CurrentTopologyMode = m;
             try
             {
-                ProcessStartInfo psi = new ProcessStartInfo("DisplaySwitch.exe", "/" + m);
+                string displaySwitch = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "DisplaySwitch.exe");
+                ProcessStartInfo psi = new ProcessStartInfo(displaySwitch, "/" + m);
                 psi.CreateNoWindow = true;
                 psi.UseShellExecute = false;
                 Process.Start(psi);

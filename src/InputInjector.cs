@@ -299,6 +299,17 @@ namespace SecondScreen
             Win32.SendInput(1, inp, Marshal.SizeOf(typeof(Win32.INPUT)));
         }
 
+        public void InjectCtrlShortcut(ushort vk)
+        {
+            if (vk == 0) return;
+            Win32.INPUT[] inp = new Win32.INPUT[4];
+            inp[0].type = 1; inp[0].u.ki.wVk = 0x11; inp[0].u.ki.dwFlags = 0; // VK_CONTROL down
+            inp[1].type = 1; inp[1].u.ki.wVk = vk; inp[1].u.ki.dwFlags = IsExtendedKey(vk) ? KEYEVENTF_EXTENDEDKEY : 0u;
+            inp[2].type = 1; inp[2].u.ki.wVk = vk; inp[2].u.ki.dwFlags = (IsExtendedKey(vk) ? KEYEVENTF_EXTENDEDKEY : 0u) | KEYEVENTF_KEYUP;
+            inp[3].type = 1; inp[3].u.ki.wVk = 0x11; inp[3].u.ki.dwFlags = KEYEVENTF_KEYUP;
+            Win32.SendInput((uint)inp.Length, inp, Marshal.SizeOf(typeof(Win32.INPUT)));
+        }
+
         public void InjectUnicodeText(string text)
         {
             if (string.IsNullOrEmpty(text)) return;

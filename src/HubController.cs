@@ -22,6 +22,7 @@ namespace SecondScreen
         public const int MaxSlots = 3;
 
         private const int PinMaxFailures = 5;
+        private const int PinGlobalMaxFailures = 12;
         private const int PinWindowSeconds = 60;
         private const int MaxTrackedRateLimitIps = 256;
 
@@ -76,6 +77,7 @@ namespace SecondScreen
 
         private readonly object _authLock = new object();
         private readonly Dictionary<string, PinRateEntry> _pinFailures = new Dictionary<string, PinRateEntry>(StringComparer.OrdinalIgnoreCase);
+        private readonly List<long> _globalPinFailures = new List<long>();
 
         private readonly object _pairLock = new object();
         private readonly List<PendingPairRequest> _pendingPairs = new List<PendingPairRequest>();
@@ -501,6 +503,21 @@ namespace SecondScreen
                 {
                     string mode = (JsonStr(j, "mode") ?? "laptop").ToLowerInvariant();
                     int slot = JsonInt(j, "slot", _audio.TargetSlot);
+                    lock (_slotLock)
+                    {
+                        bool slotActive = slot >= 1 && slot <= MaxSlots && _slots[slot - 1] != null && _slots[slot - 1].IsRunning && !_slots[slot - 1].IsSuspendedGrace;
+                        if (!slotActive)
+                        {
+                            for (int i = 0; i < MaxSlots; i++)
+                            {
+                                if (_slots[i] != null && _slots[i].IsRunning && !_slots[i].IsSuspendedGrace)
+                                {
+                                    slot = i + 1;
+                                    break;
+                                }
+                            }
+                        }
+                    }
                     string msg = _audio.SetMode(mode, slot);
                     SyncAudioSubscriptionsFromHost(mode, _audio.TargetSlot);
                     PushStatusToHostUi();
@@ -603,6 +620,7 @@ namespace SecondScreen
                     bool ok = SudoVdaDriver.InstallDriverElevated(_baseDir, out msg);
                     _driverCheckTick = 0;
                     if (ok) _vda.Open();
+                    _net.RefreshFirewallStatus();
                     PushStatusToHostUi();
                     return JsonMsg(ok, msg);
                 }
@@ -703,16 +721,32 @@ namespace SecondScreen
                 PruneTicks(entry.FailTicks, now - windowTicks);
                 entry.FailTicks.Add(now);
 
+                PruneTicks(_globalPinFailures, now - windowTicks);
+                _globalPinFailures.Add(now);
+
+                bool rotatedGlobal = false;
+                if (_globalPinFailures.Count >= PinGlobalMaxFailures)
+                {
+                    SessionPin = RotatePinDifferentFrom(SessionPin);
+                    _globalPinFailures.Clear();
+                    rotatedGlobal = true;
+                }
+
                 if (entry.FailTicks.Count >= PinMaxFailures)
                 {
                     // Rotate SessionPin ONCE when entering lockout (prevents rotation-spam DoS)
-                    if (now >= entry.LockoutUntilTick)
+                    if (!rotatedGlobal && now >= entry.LockoutUntilTick)
                     {
                         SessionPin = RotatePinDifferentFrom(SessionPin);
                     }
                     entry.LockoutUntilTick = now + windowTicks;
                     retryAfterSec = PinWindowSeconds;
                     return true;
+                }
+                if (rotatedGlobal)
+                {
+                    retryAfterSec = 0;
+                    PushStatusToHostUi();
                 }
             }
             return false;
@@ -845,7 +879,21 @@ namespace SecondScreen
                 List<long> ipTicks;
                 if (!_pairRateTicks.TryGetValue(ws.RemoteIp, out ipTicks))
                 {
-                    if (_pairRateTicks.Count >= MaxTrackedRateLimitIps) _pairRateTicks.Clear();
+                    if (_pairRateTicks.Count >= MaxTrackedRateLimitIps)
+                    {
+                        List<string> staleKeys = new List<string>();
+                        string oldestKey = null;
+                        long oldestTs = long.MaxValue;
+                        foreach (KeyValuePair<string, List<long>> kv in _pairRateTicks)
+                        {
+                            PruneTicks(kv.Value, now - windowTicks);
+                            if (kv.Value.Count == 0) staleKeys.Add(kv.Key);
+                            else if (kv.Value[0] < oldestTs) { oldestTs = kv.Value[0]; oldestKey = kv.Key; }
+                        }
+                        for (int i = 0; i < staleKeys.Count; i++) _pairRateTicks.Remove(staleKeys[i]);
+                        if (_pairRateTicks.Count >= MaxTrackedRateLimitIps && oldestKey != null)
+                            _pairRateTicks.Remove(oldestKey);
+                    }
                     ipTicks = new List<long>();
                     _pairRateTicks[ws.RemoteIp] = ipTicks;
                 }
@@ -1375,6 +1423,16 @@ namespace SecondScreen
                         {
                             ws.SendText("{\"type\":\"clip\",\"text\":\"" + Esc(InputInjector.GetClipboardTextSafe()) + "\"}");
                         }
+                        else if (mt == "shortcut" && session.TouchEnabled)
+                        {
+                            string sk = JsonStr(msg, "key");
+                            ushort vk = 0;
+                            if (sk == "copy") vk = 0x43;
+                            else if (sk == "paste") vk = 0x56;
+                            else if (sk == "undo") vk = 0x5A;
+                            else if (sk == "redo") vk = 0x59;
+                            if (vk != 0) _input.InjectCtrlShortcut(vk);
+                        }
                     }
                 }
             }
@@ -1405,11 +1463,34 @@ namespace SecondScreen
                         {
                             // REQ-04 / REQ-06: Unexpected drop enters 20s grace window, then force-detaches SudoVDA
                             session.DetachClientForGrace(ReconnectGraceSeconds);
+                            ReconcileAudioAfterDisconnect();
                             PushStatusToHostUi();
                         }
                     }
                 }
                 ws.Dispose();
+            }
+        }
+
+        private void ReconcileAudioAfterDisconnect()
+        {
+            if (_audio.Mode == "laptop") return;
+            bool anyAudioSlot = false;
+            lock (_slotLock)
+            {
+                for (int i = 0; i < MaxSlots; i++)
+                {
+                    StreamSession s = _slots[i];
+                    if (s != null && s.IsRunning && !s.IsSuspendedGrace && s.AudioSubscribed)
+                    {
+                        anyAudioSlot = true;
+                        break;
+                    }
+                }
+            }
+            if (!anyAudioSlot)
+            {
+                _audio.SetMode("laptop", _audio.TargetSlot);
             }
         }
 
@@ -1436,6 +1517,7 @@ namespace SecondScreen
                 CleanupSlotLabels(s);
                 s.Dispose();
             }
+            ReconcileAudioAfterDisconnect();
         }
 
         private void ReleaseSlot(StreamSession s)
@@ -1460,6 +1542,7 @@ namespace SecondScreen
             if (s.Caps != null) s.Caps.ResumeToken = "";
             CleanupSlotLabels(s);
             s.Dispose();
+            ReconcileAudioAfterDisconnect();
             PushStatusToHostUi();
         }
 

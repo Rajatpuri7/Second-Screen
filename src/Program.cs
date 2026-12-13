@@ -26,6 +26,10 @@ namespace SecondScreen
         {
             try
             {
+                if (File.Exists(LogPath) && new FileInfo(LogPath).Length > 262144)
+                {
+                    File.WriteAllText(LogPath, "", Encoding.UTF8);
+                }
                 File.AppendAllText(LogPath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff ") + msg + Environment.NewLine, Encoding.UTF8);
             }
             catch { }
@@ -49,6 +53,7 @@ namespace SecondScreen
             bool headless = false;
             bool selfTest = false;
             bool benchCodecs = false;
+            bool showVersion = false;
             int port = NetServer.DefaultPort;
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             bool explicitBaseDir = false;
@@ -59,9 +64,18 @@ namespace SecondScreen
                 if (args[i] == "--headless") headless = true;
                 else if (args[i] == "--self-test") selfTest = true;
                 else if (args[i] == "--bench-codecs") benchCodecs = true;
+                else if (args[i] == "--version" || args[i] == "-v") showVersion = true;
                 else if (args[i] == "--port" && i + 1 < args.Length) int.TryParse(args[++i], out port);
                 else if (args[i] == "--basedir" && i + 1 < args.Length) { baseDir = args[++i]; explicitBaseDir = true; }
                 else if (args[i] == "--host-token" && i + 1 < args.Length) hostToken = args[++i];
+            }
+
+            if (showVersion)
+            {
+                object[] attrs = typeof(Program).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false);
+                string ver = attrs.Length > 0 ? ((System.Reflection.AssemblyInformationalVersionAttribute)attrs[0]).InformationalVersion : "1.0.0";
+                Console.WriteLine("Second Screen " + ver);
+                return 0;
             }
 
             if (!explicitBaseDir && !File.Exists(Path.Combine(baseDir, "driver", "install-driver.cmd")))

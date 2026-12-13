@@ -32,6 +32,8 @@ namespace SecondScreen
         private int _rxLen = 0;
         private volatile bool _closed = false;
         private volatile int _closeCode = -1;
+        private Stopwatch _preAuthSw = null;
+        private int _preAuthDeadlineMs = 0;
 
         public string RemoteIp { get; private set; }
         public IPAddress RemoteAddress { get; private set; }
@@ -51,7 +53,30 @@ namespace SecondScreen
         public void SetReadTimeout(int timeoutMs)
         {
             if (_closed) return;
+            if (timeoutMs == Timeout.Infinite)
+            {
+                _preAuthDeadlineMs = 0;
+                _preAuthSw = null;
+            }
+            else if (timeoutMs > 0)
+            {
+                _preAuthDeadlineMs = timeoutMs;
+                _preAuthSw = Stopwatch.StartNew();
+            }
             try { _stream.ReadTimeout = timeoutMs; } catch { }
+        }
+
+        private bool ApplyPreAuthDeadline()
+        {
+            if (_preAuthDeadlineMs <= 0 || _preAuthSw == null) return true;
+            long rem = _preAuthDeadlineMs - _preAuthSw.ElapsedMilliseconds;
+            if (rem <= 0)
+            {
+                Close();
+                return false;
+            }
+            try { _stream.ReadTimeout = (int)rem; } catch { return false; }
+            return true;
         }
 
         public bool IsPeerDisconnected()
@@ -243,6 +268,7 @@ namespace SecondScreen
         {
             if (_rxPos >= _rxLen)
             {
+                if (!ApplyPreAuthDeadline()) return -1;
                 _rxPos = 0;
                 _rxLen = _stream.Read(_rxBuf, 0, _rxBuf.Length);
                 if (_rxLen <= 0) return -1;
@@ -265,6 +291,7 @@ namespace SecondScreen
                 }
                 else
                 {
+                    if (!ApplyPreAuthDeadline()) return false;
                     if (n - got >= _rxBuf.Length)
                     {
                         int r = _stream.Read(dst, got, n - got);
@@ -408,7 +435,7 @@ namespace SecondScreen
                     // Bind native IPv4 (0.0.0.0) explicitly as primary listener so IPv4 LAN/USB traffic
                     // never depends on IPv4-mapped IPv6 DualMode quirks across Windows Firewall/WFP filters.
                     l = new TcpListener(IPAddress.Any, tryPort);
-                    l.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                    l.Server.ExclusiveAddressUse = true;
                     // Clear HANDLE_FLAG_INHERIT so child processes (e.g. adb.exe / msedge.exe) can NEVER inherit port 47890
                     try { Win32.SetHandleInformation(l.Server.Handle, 1u, 0u); } catch { }
                     l.Start(64);
@@ -431,7 +458,7 @@ namespace SecondScreen
             {
                 TcpListener l6 = new TcpListener(IPAddress.IPv6Any, _port);
                 l6.Server.DualMode = false;
-                l6.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                l6.Server.ExclusiveAddressUse = true;
                 try { Win32.SetHandleInformation(l6.Server.Handle, 1u, 0u); } catch { }
                 l6.Start(64);
                 _listenerV6 = l6;
@@ -999,9 +1026,7 @@ namespace SecondScreen
         public void RefreshFirewallStatus()
         {
             bool blockedPrivate = false;
-            bool blockedPublic = false;
             bool hasAllowPrivate = false;
-            bool hasAllowPublic = false;
             bool anyPublic = false;
             bool anyPrivate = false;
             QueryNetworkCategories(out anyPublic, out anyPrivate);
@@ -1020,7 +1045,7 @@ namespace SecondScreen
                         FirewallBlocked = false;
                         FirewallOk = !NetworkIsPublic;
                         FirewallReason = NetworkIsPublic
-                            ? "This network is set to Public — Windows blocks local devices from connecting."
+                            ? "This network is set to Public — switch trusted home/office Wi-Fi to Private in Windows Settings so devices can connect."
                             : "Ready";
                         return;
                     }
@@ -1039,8 +1064,7 @@ namespace SecondScreen
 
                         bool hasProfileField = val.IndexOf("Profile=", StringComparison.OrdinalIgnoreCase) >= 0;
                         bool appliesPrivate = !hasProfileField || val.IndexOf("Profile=Private", StringComparison.OrdinalIgnoreCase) >= 0;
-                        bool appliesPublic = !hasProfileField || val.IndexOf("Profile=Public", StringComparison.OrdinalIgnoreCase) >= 0;
-                        if (!appliesPrivate && !appliesPublic) continue;
+                        if (!appliesPrivate) continue;
 
                         string appVal = ExtractRuleField(val, "|App=");
                         bool appMatchesHost = !string.IsNullOrEmpty(appVal) &&
@@ -1053,8 +1077,7 @@ namespace SecondScreen
                             bool coversOurPort = !RuleHasLocalPort(val) || RuleCoversPort(val, _port);
                             if (coversOurPort && (appMatchesHost || (isPowershellHost && appMatchesPs)))
                             {
-                                if (appliesPrivate) blockedPrivate = true;
-                                if (appliesPublic) blockedPublic = true;
+                                blockedPrivate = true;
                             }
                         }
                         else if (val.IndexOf("Action=Allow", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -1065,8 +1088,7 @@ namespace SecondScreen
                                 val.IndexOf("LPort", StringComparison.OrdinalIgnoreCase) < 0;
                             if (allowsPort || allowsAppAny)
                             {
-                                if (appliesPrivate) hasAllowPrivate = true;
-                                if (appliesPublic) hasAllowPublic = true;
+                                hasAllowPrivate = true;
                             }
                         }
                     }
@@ -1078,19 +1100,19 @@ namespace SecondScreen
                 FirewallBlocked = false;
                 FirewallOk = !NetworkIsPublic;
                 FirewallReason = NetworkIsPublic
-                    ? "This network is set to Public — Windows blocks local devices from connecting."
+                    ? "This network is set to Public — switch trusted home/office Wi-Fi to Private in Windows Settings so devices can connect."
                     : "Ready";
                 return;
             }
 
-            bool publicBlocked = anyPublic && (blockedPublic || !hasAllowPublic);
+            bool publicBlocked = anyPublic && !anyPrivate;
             bool privateBlocked = blockedPrivate || !hasAllowPrivate;
             NetworkIsPublic = publicBlocked;
-            FirewallBlocked = blockedPrivate || (anyPublic && blockedPublic);
+            FirewallBlocked = blockedPrivate;
             FirewallOk = !privateBlocked && !publicBlocked;
 
             if (publicBlocked && !privateBlocked)
-                FirewallReason = "This Wi-Fi is set to Public — Windows blocks local devices from connecting.";
+                FirewallReason = "This Wi-Fi is set to Public — switch trusted home/office Wi-Fi to Private in Windows Settings so devices can connect.";
             else if (FirewallBlocked || !hasAllowPrivate)
                 FirewallReason = "Windows Firewall is blocking devices on your network from connecting.";
             else
@@ -1148,24 +1170,18 @@ namespace SecondScreen
 
         public bool FixFirewallElevated(out string message)
         {
-            // SEC-02: Removes ONLY stale Query User Block rules for powershell.exe / SecondScreen.exe,
-            // cleans duplicate Second Screen rules, switches any active local-subnet Public profile to Private
-            // (when user approves UAC), and adds tightly scoped LocalSubnet allow rules strictly for
-            // TCP 47890-47899, UDP 47891, UDP 5353 (Profile Private,Domain). NEVER touches Port 80 or personal rules.
+            // SEC-02: Removes ONLY Private/Domain Query User Block rules for powershell.exe / SecondScreen.exe,
+            // cleans duplicate Second Screen rules, and adds tightly scoped LocalSubnet allow rules strictly for
+            // TCP 47890-47899, UDP 47891, UDP 5353 (Profile Private,Domain). NEVER flips Public Wi-Fi to Private
+            // and NEVER touches Port 80 or personal rules.
             string script =
                 "$ErrorActionPreference='SilentlyContinue'; " +
-                "Get-NetFirewallRule | Where-Object { ($_.Name -like '*Query User*powershell.exe' -or $_.Name -like '*Query User*SecondScreen.exe') -and $_.Action -eq 'Block' -and $_.Direction -eq 'Inbound' } | Remove-NetFirewallRule -ErrorAction SilentlyContinue; " +
+                "Get-NetFirewallRule | Where-Object { ($_.Name -like '*Query User*powershell.exe' -or $_.Name -like '*Query User*SecondScreen.exe') -and $_.Action -eq 'Block' -and $_.Direction -eq 'Inbound' -and ($_.Profile -eq 'Private' -or $_.Profile -eq 'Domain') } | Remove-NetFirewallRule -ErrorAction SilentlyContinue; " +
                 "$key='HKLM:\\SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\FirewallRules'; " +
                 "$props=Get-ItemProperty -Path $key; " +
                 "foreach($p in $props.PSObject.Properties){ " +
-                "  if(($p.Name -like '*Query User*powershell.exe' -or $p.Name -like '*Query User*SecondScreen.exe') -and ($p.Value -is [string]) -and $p.Value -match 'Action=Block'){ " +
+                "  if(($p.Name -like '*Query User*powershell.exe' -or $p.Name -like '*Query User*SecondScreen.exe') -and ($p.Value -is [string]) -and $p.Value -match 'Action=Block' -and ($p.Value -match 'Profile=Private' -or $p.Value -match 'Profile=Domain') -and ($p.Value -notmatch 'Profile=Public')){ " +
                 "    Remove-ItemProperty -Path $key -Name $p.Name -ErrorAction SilentlyContinue " +
-                "  } " +
-                "}; " +
-                "Get-NetConnectionProfile | Where-Object { $_.NetworkCategory -eq 'Public' } | ForEach-Object { " +
-                "  $ips = Get-NetIPAddress -InterfaceIndex $_.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue; " +
-                "  if ($ips | Where-Object { $_.IPAddress -match '^(10\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[0-1])\\.)' }) { " +
-                "    Set-NetConnectionProfile -InterfaceIndex $_.InterfaceIndex -NetworkCategory Private -ErrorAction SilentlyContinue " +
                 "  } " +
                 "}; " +
                 "Get-NetFirewallRule -DisplayName 'Second Screen*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue; " +
@@ -1177,7 +1193,7 @@ namespace SecondScreen
             {
                 string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
                 ProcessStartInfo psi = new ProcessStartInfo();
-                psi.FileName = "powershell.exe";
+                psi.FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
                 psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " + encoded;
                 psi.UseShellExecute = true;
                 psi.Verb = "runas";
@@ -1187,6 +1203,11 @@ namespace SecondScreen
                 if (FirewallOk)
                 {
                     message = "Network access allowed for Second Screen.";
+                    return true;
+                }
+                if (NetworkIsPublic)
+                {
+                    message = "Private/Domain rules added. Switch trusted home/office Wi-Fi from Public to Private in Windows Settings so devices can connect.";
                     return true;
                 }
                 message = "Firewall update did not complete — check Windows prompt.";
@@ -1256,8 +1277,7 @@ namespace SecondScreen
             string[] candidates = new string[]
             {
                 Path.Combine(bdir, "adb.exe"),
-                Path.Combine(bdir, "tools", "adb.exe"),
-                Path.GetFullPath(Path.Combine(bdir, "..", "tools", "platform-tools", "adb.exe"))
+                Path.Combine(bdir, "tools", "adb.exe")
             };
             for (int i = 0; i < candidates.Length; i++)
             {
@@ -1440,13 +1460,18 @@ namespace SecondScreen
             try
             {
                 ns = client.GetStream();
-                ns.ReadTimeout = 10000;
+                const int HandshakeDeadlineMs = 10000;
+                Stopwatch reqSw = Stopwatch.StartNew();
+                ns.ReadTimeout = HandshakeDeadlineMs;
 
                 byte[] hdrBuf = new byte[MaxHttpHeaderBytes];
                 int total = 0;
                 int hdrEnd = -1;
                 while (total < hdrBuf.Length)
                 {
+                    int rem = HandshakeDeadlineMs - (int)reqSw.ElapsedMilliseconds;
+                    if (rem <= 0) return;
+                    ns.ReadTimeout = rem;
                     int r = ns.Read(hdrBuf, total, hdrBuf.Length - total);
                     if (r <= 0) return;
                     total += r;
@@ -1555,6 +1580,7 @@ namespace SecondScreen
                     ns.ReadTimeout = 10000;
                     keepOpenForWs = true;
                     WsConnection ws = new WsConnection(client, ns, st.RemoteAddress, st.RemoteIp, st.IsLoopback);
+                    ws.SetReadTimeout(10000);
                     _wsHandler(req.Path, req.Query, ws);
                     return;
                 }
@@ -1587,6 +1613,14 @@ namespace SecondScreen
                     int got = already;
                     while (got < contentLen)
                     {
+                        int rem = HandshakeDeadlineMs - (int)reqSw.ElapsedMilliseconds;
+                        if (rem <= 0)
+                        {
+                            WriteHttpResponse(ns, 408, "application/json; charset=utf-8",
+                                Encoding.UTF8.GetBytes("{\"ok\":false,\"message\":\"Request timeout\"}"));
+                            return;
+                        }
+                        ns.ReadTimeout = rem;
                         int r = ns.Read(body, got, contentLen - got);
                         if (r <= 0)
                         {
