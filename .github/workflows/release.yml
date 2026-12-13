@@ -1,0 +1,185 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing Git tag to build and publish (e.g., v1.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release-win64:
+    name: Build, Verify & Publish GitHub Release
+    runs-on: windows-latest
+
+    steps:
+      - name: Resolve release tag
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          if ($tag -notmatch '^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
+            throw "Release tag must follow SemVer (e.g., v1.0.0), got: $tag"
+          }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version=$($tag.TrimStart('v'))" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+
+      - name: Verify Inno Setup 6 availability
+        shell: pwsh
+        run: |
+          $iscc = @(
+            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+            "C:\Program Files\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup --no-progress -y
+          }
+
+      - name: Deterministic 2-pass build & release packaging
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 -SkipZip
+          $h1 = (Get-FileHash "bin\SecondScreen.exe" -Algorithm SHA256).Hash.ToLower()
+          Remove-Item "bin\SecondScreen.exe" -Force
+          powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 -BuildInstaller -ReleaseTag $tag
+          $h2 = (Get-FileHash "bin\SecondScreen.exe" -Algorithm SHA256).Hash.ToLower()
+          if ($h1 -ne $h2) {
+            throw "Deterministic build check FAILED: $h1 != $h2"
+          }
+          Write-Host "Verified deterministic SecondScreen.exe SHA-256: $h2"
+          Get-Content "dist\SHA256SUMS.txt"
+
+      - name: Clean-room verification of release Portable ZIP & Setup Installer
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $zipPath = "dist\SecondScreen-$tag-win64-portable.zip"
+          $setupPath = "dist\SecondScreen-$tag-win64-setup.exe"
+
+          # 1. Portable ZIP clean-room verification
+          $iso = Join-Path $env:TEMP "ss_rel_portable"
+          if (Test-Path $iso) { Remove-Item $iso -Recurse -Force }
+          Expand-Archive -Path $zipPath -DestinationPath $iso -Force
+          $oldPath = $env:PATH
+          try {
+            $env:PATH = "C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0"
+            $p1 = Start-Process -FilePath (Join-Path $iso "SecondScreen.exe") -ArgumentList "--self-test" -WorkingDirectory $iso -Wait -PassThru
+            $r1 = Get-Content "$env:TEMP\secondscreen_selftest.txt" -Raw
+            if ($p1.ExitCode -ne 0 -or $r1 -notmatch "status=PASS" -or $r1 -notmatch "structs=OK") {
+              throw "Release portable EXE self-test failed: $r1"
+            }
+            $r2 = & "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File (Join-Path $iso "Launch-SecondScreen.ps1") --self-test
+            if ($LASTEXITCODE -ne 0 -or ($r2 -join "`n") -notmatch "status=PASS") {
+              throw "Release portable SAC launcher self-test failed: $r2"
+            }
+          } finally {
+            $env:PATH = $oldPath
+            Remove-Item $iso -Recurse -Force -ErrorAction SilentlyContinue
+          }
+
+          # 2. Setup Installer clean-room install -> self-test -> uninstall
+          $instDir = Join-Path $env:TEMP "ss_rel_install"
+          if (Test-Path $instDir) { Remove-Item $instDir -Recurse -Force }
+          $pi = Start-Process -FilePath $setupPath -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=`"$instDir`"" -Wait -PassThru
+          if ($pi.ExitCode -ne 0) { throw "Release installer failed: $($pi.ExitCode)" }
+          $oldPath = $env:PATH
+          try {
+            $env:PATH = "C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0"
+            $ps = Start-Process -FilePath (Join-Path $instDir "SecondScreen.exe") -ArgumentList "--self-test" -WorkingDirectory $instDir -Wait -PassThru
+            $rs = Get-Content "$env:TEMP\secondscreen_selftest.txt" -Raw
+            if ($ps.ExitCode -ne 0 -or $rs -notmatch "status=PASS" -or $rs -notmatch "structs=OK") {
+              throw "Installed release EXE self-test failed: $rs"
+            }
+          } finally {
+            $env:PATH = $oldPath
+          }
+          $pu = Start-Process -FilePath (Join-Path $instDir "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          if ($pu.ExitCode -ne 0) { throw "Release uninstaller failed: $($pu.ExitCode)" }
+          Start-Sleep -Seconds 2
+          if (Test-Path (Join-Path $instDir "SecondScreen.exe")) {
+            throw "Release uninstaller left SecondScreen.exe behind!"
+          }
+
+          # 3. Static hygiene & ISO/IEC 18004 QR regression check
+          python -B tests\verify_all.py --qr-only
+
+      - name: Verify SHA256SUMS.txt matches release files
+        shell: pwsh
+        run: |
+          $lines = Get-Content "dist\SHA256SUMS.txt" | Where-Object { $_.Trim() -ne "" }
+          foreach ($line in $lines) {
+            $parts = $line -split '\s+', 2
+            $expected = $parts[0].ToLower()
+            $file = Join-Path "dist" $parts[1]
+            $actual = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
+            if ($actual -ne $expected) {
+              throw "Checksum mismatch for $($parts[1]): $actual != $expected"
+            }
+            Write-Host "SHA-256 OK: $($parts[1]) -> $actual"
+          }
+
+      - name: Generate release notes
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $ver = "${{ steps.meta.outputs.version }}"
+          $sums = (Get-Content "dist\SHA256SUMS.txt" -Raw).Trim()
+          $changelog = Get-Content "CHANGELOG.md" -Raw
+          $section = ""
+          $pattern = "(?ms)^## \[$([regex]::Escape($ver))\][^\r\n]*\r?\n(.*?)(?=^## \[|\z)"
+          $m = [regex]::Match($changelog, $pattern)
+          if ($m.Success) { $section = $m.Groups[1].Value.Trim() }
+
+          $lines = @(
+            "## Downloads (Windows 10 / 11 64-bit)",
+            "",
+            "- **Windows Installer (``SecondScreen-$tag-win64-setup.exe``)** — Standard per-user installer with Start Menu shortcut and Windows uninstaller (no administrator prompt needed to install). Recommended for standard Windows 10/11 PCs.",
+            "- **Portable ZIP (``SecondScreen-$tag-win64-portable.zip``)** — Under 1 MB self-contained archive. Unzip and double-click ``SecondScreen.exe``, or double-click ``Start-SecondScreen.cmd`` if Windows 11 Smart App Control is enabled.",
+            "",
+            "> **Note on unsigned open-source releases:** Because these binaries are not EV code-signed, Windows SmartScreen may prompt *Windows protected your PC* on first launch (*More info -> Run anyway*). On Windows 11 PCs with **Smart App Control** enabled, download the **Portable ZIP** and launch via ``Start-SecondScreen.cmd``.",
+            "",
+            "---",
+            "",
+            "## What's Included in $tag",
+            "",
+            $section,
+            "",
+            "---",
+            "",
+            "## SHA-256 Checksums",
+            "",
+            '```text',
+            $sums,
+            '```'
+          )
+          [System.IO.File]::WriteAllText("dist\RELEASE_NOTES.md", (($lines -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding($false)))
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $zipPath = "dist\SecondScreen-$tag-win64-portable.zip"
+          $setupPath = "dist\SecondScreen-$tag-win64-setup.exe"
+          $sumsPath = "dist\SHA256SUMS.txt"
+          $existing = gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release edit $tag --title "Second Screen $tag" --notes-file "dist\RELEASE_NOTES.md"
+            gh release upload $tag $setupPath $zipPath $sumsPath --clobber
+          } else {
+            gh release create $tag $setupPath $zipPath $sumsPath --title "Second Screen $tag" --notes-file "dist\RELEASE_NOTES.md"
+          }

@@ -1,0 +1,138 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-verify:
+    name: Build, Determinism & Clean-Room Verify (Windows x64)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Inno Setup 6 availability
+        shell: pwsh
+        run: |
+          $iscc = @(
+            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+            "C:\Program Files\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup --no-progress -y
+          }
+
+      - name: Deterministic 2-pass build & packaging
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 -SkipZip
+          $h1 = (Get-FileHash "bin\SecondScreen.exe" -Algorithm SHA256).Hash.ToLower()
+          Remove-Item "bin\SecondScreen.exe" -Force
+          powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 -BuildInstaller
+          $h2 = (Get-FileHash "bin\SecondScreen.exe" -Algorithm SHA256).Hash.ToLower()
+          Write-Host "Pass 1 SHA-256: $h1"
+          Write-Host "Pass 2 SHA-256: $h2"
+          if ($h1 -ne $h2) {
+            throw "Deterministic build check FAILED: $h1 != $h2"
+          }
+          $zip = Get-Item "dist\SecondScreen-Portable-win64.zip"
+          Write-Host "Portable ZIP: $($zip.Length) bytes ($([math]::Round($zip.Length / 1MB, 2)) MB)"
+          if ($zip.Length -ge 10MB) {
+            throw "Portable ZIP exceeded 10 MB ceiling!"
+          }
+          Get-Content "dist\SHA256SUMS.txt"
+
+      - name: Clean-room verification of Portable ZIP (zero dev tools on PATH)
+        shell: pwsh
+        run: |
+          $iso = Join-Path $env:TEMP "ss_cleanroom_portable"
+          if (Test-Path $iso) { Remove-Item $iso -Recurse -Force }
+          Expand-Archive -Path "dist\SecondScreen-Portable-win64.zip" -DestinationPath $iso -Force
+
+          foreach ($req in @("SecondScreen.exe","Start-SecondScreen.cmd","Launch-SecondScreen.ps1","LICENSE","NOTICE","USER_GUIDE.md","driver\SudoVDA.dll","driver\nefconc.exe","driver\install-driver.cmd","driver\uninstall-driver.cmd")) {
+            if (-not (Test-Path (Join-Path $iso $req))) {
+              throw "Missing required portable file: $req"
+            }
+          }
+
+          $oldPath = $env:PATH
+          try {
+            $env:PATH = "C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0"
+
+            $p1 = Start-Process -FilePath (Join-Path $iso "SecondScreen.exe") -ArgumentList "--self-test" -WorkingDirectory $iso -Wait -PassThru
+            $r1 = Get-Content "$env:TEMP\secondscreen_selftest.txt" -Raw
+            Write-Host "Portable EXE self-test: $r1"
+            if ($p1.ExitCode -ne 0 -or $r1 -notmatch "status=PASS" -or $r1 -notmatch "structs=OK") {
+              throw "Portable EXE self-test failed (exit=$($p1.ExitCode)): $r1"
+            }
+
+            $r2 = & "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File (Join-Path $iso "Launch-SecondScreen.ps1") --self-test
+            Write-Host "Portable SAC-safe launcher self-test: $r2"
+            if ($LASTEXITCODE -ne 0 -or ($r2 -join "`n") -notmatch "status=PASS" -or ($r2 -join "`n") -notmatch "structs=OK") {
+              throw "Portable SAC-safe launcher self-test failed: $r2"
+            }
+          } finally {
+            $env:PATH = $oldPath
+            Remove-Item $iso -Recurse -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Clean-room verification of Windows Installer (silent install, self-test, uninstall)
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem "dist\SecondScreen-*-win64-setup.exe" | Select-Object -First 1
+          if (-not $setup) { throw "Windows installer not found in dist\" }
+
+          $instDir = Join-Path $env:TEMP "ss_cleanroom_install"
+          if (Test-Path $instDir) { Remove-Item $instDir -Recurse -Force }
+
+          $pi = Start-Process -FilePath $setup.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=`"$instDir`"" -Wait -PassThru
+          if ($pi.ExitCode -ne 0) { throw "Silent install failed with exit code $($pi.ExitCode)" }
+
+          foreach ($req in @("SecondScreen.exe","Start-SecondScreen.cmd","Launch-SecondScreen.ps1","LICENSE","NOTICE","USER_GUIDE.md","driver\SudoVDA.dll","unins000.exe")) {
+            if (-not (Test-Path (Join-Path $instDir $req))) {
+              throw "Missing installed file: $req"
+            }
+          }
+
+          $oldPath = $env:PATH
+          try {
+            $env:PATH = "C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0"
+            $ps = Start-Process -FilePath (Join-Path $instDir "SecondScreen.exe") -ArgumentList "--self-test" -WorkingDirectory $instDir -Wait -PassThru
+            $rs = Get-Content "$env:TEMP\secondscreen_selftest.txt" -Raw
+            Write-Host "Installed EXE self-test: $rs"
+            if ($ps.ExitCode -ne 0 -or $rs -notmatch "status=PASS" -or $rs -notmatch "structs=OK") {
+              throw "Installed EXE self-test failed (exit=$($ps.ExitCode)): $rs"
+            }
+          } finally {
+            $env:PATH = $oldPath
+          }
+
+          $pu = Start-Process -FilePath (Join-Path $instDir "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          if ($pu.ExitCode -ne 0) { throw "Silent uninstall failed with exit code $($pu.ExitCode)" }
+          Start-Sleep -Seconds 2
+          if (Test-Path (Join-Path $instDir "SecondScreen.exe")) {
+            throw "Uninstall left SecondScreen.exe behind in $instDir"
+          }
+          Write-Host "Clean-room install -> self-test -> uninstall verified."
+
+      - name: Static hygiene & ISO/IEC 18004 QR regression suite
+        shell: pwsh
+        run: |
+          python -B tests\verify_all.py --qr-only
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SecondScreen-win64
+          path: |
+            dist/SecondScreen-Portable-win64.zip
+            dist/SecondScreen-*-win64-setup.exe
+            dist/SHA256SUMS.txt
