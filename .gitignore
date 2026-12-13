@@ -1,0 +1,22 @@
+# Build and release artifacts
+bin/
+dist/
+packaging/Output/
+SecondScreen.exe
+Start Second Screen.lnk
+
+# Logs, caches, and temporary files
+*.log
+*.tmp
+*.bak
+__pycache__/
+*.pyc
+docs/screenshots/verify_all_results.json
+
+# Editor and OS files
+.vs/
+.vscode/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
