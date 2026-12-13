@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a Security Vulnerability
+    url: https://github.com/Rajatpuri7/second-screen/security/advisories/new
+    about: Privately report security vulnerabilities instead of opening a public issue.
+  - name: User Guide & Troubleshooting
+    url: https://github.com/Rajatpuri7/second-screen/blob/main/USER_GUIDE.md
+    about: Check setup steps for Wi-Fi, USB tethering, Smart TVs, and Windows Firewall.

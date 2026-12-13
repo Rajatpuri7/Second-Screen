@@ -1,0 +1,69 @@
+name: Bug Report
+description: Report a reproducible problem with Second Screen.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug. Please check [USER_GUIDE.md](https://github.com/Rajatpuri7/second-screen/blob/main/USER_GUIDE.md) first for common Wi-Fi, firewall, and Smart App Control fixes.
+
+  - type: input
+    id: version
+    attributes:
+      label: Second Screen Version & Package
+      placeholder: "e.g., v1.0.0 (Windows Installer or Portable ZIP)"
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Windows Version & GPU
+      placeholder: "e.g., Windows 11 24H2 (Smart App Control On/Off), Intel UHD / NVIDIA RTX"
+    validations:
+      required: true
+
+  - type: input
+    id: client
+    attributes:
+      label: Connected Device & Browser
+      placeholder: "e.g., iPad Air (iPadOS 18, Safari) / LG webOS TV / Android Chrome"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: path
+    attributes:
+      label: Connection Method
+      options:
+        - Wi-Fi (QR or Room Code)
+        - Windows Mobile Hotspot
+        - USB Cable (Tethering / ADB)
+        - Smart TV (/tv)
+        - App launch / Driver install (before connecting)
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Launch Second Screen
+        2. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs. Actual Behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Diagnostic Log (optional)
+      description: Paste relevant lines from `%TEMP%\SecondScreen.log` after scrubbing any personal info.
+      render: text

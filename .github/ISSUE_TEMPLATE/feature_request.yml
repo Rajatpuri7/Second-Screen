@@ -1,0 +1,25 @@
+name: Feature Request
+description: Propose an improvement or new capability for Second Screen.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: What workflow or pain point does this address?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe the simplest, cleanest behavior you envision.
+    validations:
+      required: true
+
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Notes & Tradeoffs (optional)
+      description: Any impact on package size (< 10 MB), zero client install, Smart App Control, or local-network security.
