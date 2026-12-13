@@ -20,7 +20,7 @@ if (-not (Test-Path $Csc)) {
 }
 
 $asmInfoPath = Join-Path $Root "src\AssemblyInfo.cs"
-$asmVer = "1.0.0"
+$asmVer = "1.1.0"
 if (Test-Path $asmInfoPath) {
     $mVer = [regex]::Match((Get-Content $asmInfoPath -Raw), 'AssemblyInformationalVersion\("([^"]+)"\)')
     if ($mVer.Success) { $asmVer = $mVer.Groups[1].Value }

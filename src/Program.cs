@@ -73,7 +73,7 @@ namespace SecondScreen
             if (showVersion)
             {
                 object[] attrs = typeof(Program).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false);
-                string ver = attrs.Length > 0 ? ((System.Reflection.AssemblyInformationalVersionAttribute)attrs[0]).InformationalVersion : "1.0.0";
+                string ver = attrs.Length > 0 ? ((System.Reflection.AssemblyInformationalVersionAttribute)attrs[0]).InformationalVersion : "1.1.0";
                 Console.WriteLine("Second Screen " + ver);
                 return 0;
             }

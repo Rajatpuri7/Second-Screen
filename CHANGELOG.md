@@ -6,6 +6,38 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-14
+
+### What Changed Since v1.0.0 (Side-by-Side)
+
+| Area | v1.0.0 | v1.1.0 |
+| :--- | :--- | :--- |
+| **Mirror Mode** | Launched `DisplaySwitch.exe /clone`, which forced mismatched laptop resolutions and lost DXGI capture on virtual monitors | Clean zero-copy primary-display DXGI mirror (`1920x1080`, 1 monitor, zero laptop resolution downgrade); restores saved extended monitor size and layout on **Extend** |
+| **USB Wired Connection** | Required manual network tweaks or optional `adb.exe` polling | 100% plug-and-play USB tethering with zero Developer Options/ADB, readable `driver/allow-firewall.cmd` offline wired rule, USB interface metric `500` (keeps PC internet on Wi-Fi), **USB / Wi-Fi** QR switcher, and interactive animated **Setup Guide** |
+| **Windows 11 Multi-Touch** | `InjectTouchInput` failed with `ERROR_INVALID_PARAMETER`, falling back to single-finger mouse drag | Verified native Win32 multi-touch (`14 ok, 0 fail`), 3-finger (Task View, Show Desktop, App Switch) and 4-finger (Virtual Desktop, Quick Settings) gestures, plus desktop icon zoom protection |
+| **Window Dragging & Warm Resume** | 2 ms QSV timeout & 2 s MSE trim could drop H.264 back to JPEG or wipe active GOPs mid-drag | 12 ms QSV wait + async packet drain, 1 s GOP, live ABR congestion control (`6–18 Mbps` USB / `2.5–14 Mbps` Wi-Fi), warm `MediaSource` resume (`8 ms` lag), and `activeStreamIsVideo` surface lock |
+| **Aspect Ratio & Quick Reconnect** | Fixed initial resolution; re-scan QR on reconnect | **Fit Screen** & Fullscreen auto aspect-ratio snap (`1280x800` verified), **Pause / Extend** standby screen, and 1-tap **Add to Home Screen** shortcut |
+| **Screen Speaker Audio** | Browser autoplay could leave `AudioContext` suspended when switching to `Screen` | Auto-unlocks on tap + top **Tap for Sound** pill, `WAVEFORMATEXTENSIBLE` float/high-rate WASAPI support |
+| **Package Footprint** | `454.0 KB` EXE / `0.89 MB` Portable ZIP | `508.0 KB` deterministic EXE / `0.92 MB` Portable ZIP (`< 10 MB` target) |
+
+### Added
+- **Plug-and-Play USB Tethering Without ADB or Wi-Fi:** Added readable `driver/allow-firewall.cmd` scoped LocalSubnet wired firewall rules, automatic `Private` profile tagging for USB RNDIS/NCM adapters, interface metric `500` so PC internet stays on Wi-Fi/Ethernet, priority **USB / Wi-Fi** QR switching, and an animated inline Android / iPad USB **Setup Guide** modal.
+- **Native Mirror Topology (`Mirror` & `Extend`):** Switching to **Mirror** now cleanly detaches virtual extended displays and mirrors `This PC` live via zero-copy DXGI/GPU H.264 without flickering or degrading the PC's native resolution, then restores virtual monitors when switching back to **Extend**.
+- **PC Pause / Extend & Standby Screen:** Pause or re-attach any extended display straight from Windows while showing a clean dark **Display Paused** standby card with **Wake Display** on the client.
+- **Fit Screen & Home Screen Shortcut:** Added client **Fit Screen** and Fullscreen automatic aspect-ratio matching to eliminate top/bottom letterboxing bars, plus one-tap **Add to Home Screen** PWA installation (`ui/manifest.json`) for instant future reconnects without re-scanning QR codes.
+- **Windows 11 Multi-Touch Gestures & Desktop Icon Guard:** Added 3-finger (Task View, Show Desktop, App Switch) and 4-finger (Virtual Desktop swipe, Quick Settings tap) gestures plus `Progman`/`WorkerW`/`SHELLDLL_DefView` Ctrl+Wheel filtering to prevent desktop icons from rescaling.
+- **Live Congestion Control & Browser Sound Unlock:** Added RTT/jitter/drop-driven dynamic H.264 bitrate scaling (`6–18 Mbps` USB-C, `2.5–14 Mbps` Wi-Fi), TCP KeepAlive, WASAPI `WAVEFORMATEXTENSIBLE` float/high-rate decimation, and a top **Tap for Sound** pill to unlock `AudioContext` under browser autoplay policies.
+
+### Changed
+- **Removed ADB Clutter & Simplified Host UI:** Removed background `adb.exe` polling and ADB launch paths in favor of zero-developer-options USB tethering, collapsed **Preferences** cleanly in the sidebar, and positioned **Setup Guide** directly on the **USB Cable** row.
+- **Readable Single-Flight UAC Firewall Elevation:** Replaced Base64-encoded PowerShell firewall commands with `driver/allow-firewall.cmd` guarded by a single-flight lock so UAC prompts never queue repeatedly.
+- **Capture & Encoder Pacing:** Tuned DXGI capture pacing (`64 Hz`), 1-second H.264 keyframe intervals, a `12 ms` Intel QSV output wait with async pending-packet drain, and dynamic wall-clock fMP4 frame durations.
+
+### Fixed
+- **Native Win32 `InjectTouchInput` Failures:** Removed invalid `POINTER_FLAG_PRIMARY` flags, zeroed raw pointer/contact fields, fixed `POINTER_FLAG_CANCELED` (`0x8000`), clamped contact boxes inside monitor bounds, and cleared stale contacts before re-`DOWN`.
+- **Window Dragging Stutter & Warm Resume Visibility:** Kept `MediaSource` warm across static Delta transitions, widened MSE buffer trims (`> 6.0 s`, leaving `3.0 s`) to prevent wiping active GOPs, gated asynchronous `<video>` reveals behind `activeStreamIsVideo`, and blocked DXGI cursor metadata updates from resetting static connects.
+- **Per-Monitor DPI Input Mapping Under PowerShell Launcher:** Ensured `InputInjector` threads apply Per-Monitor v2 DPI awareness (`SetThreadDpiAwarenessContext(-4)`) so `Start Second Screen.lnk` input stays pixel-exact on high-DPI displays.
+
 ## [1.0.0] - 2026-12-13
 
 ### Added
@@ -24,5 +56,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Per-user Windows Setup Installer (`SecondScreen-v1.0.0-win64-setup.exe`) with Start Menu shortcut and clean Add/Remove Programs uninstaller.
   - Reproducible GitHub Actions CI & tag-driven Release workflows with SHA-256 checksums (`SHA256SUMS.txt`).
 
-[unreleased]: https://github.com/Rajatpuri7/Second-Screen/compare/v1.0.0...HEAD
+[unreleased]: https://github.com/Rajatpuri7/Second-Screen/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Rajatpuri7/Second-Screen/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Rajatpuri7/Second-Screen/releases/tag/v1.0.0

@@ -2,11 +2,11 @@
 ; Inno Setup 6 installer script for Second Screen (per-user, zero-admin Windows x64)
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.0"
+  #define MyAppVersion "1.1.0"
 #endif
 
 #ifndef MyAppNumericVersion
-  #define MyAppNumericVersion "1.0.0.0"
+  #define MyAppNumericVersion "1.1.0.0"
 #endif
 
 #ifndef MyOutputBaseFilename
@@ -63,6 +63,7 @@ Source: "..\driver\sudovda.cat"; DestDir: "{app}\driver"; Flags: ignoreversion
 Source: "..\driver\sudovda.cer"; DestDir: "{app}\driver"; Flags: ignoreversion
 Source: "..\driver\nefconc.exe"; DestDir: "{app}\driver"; Flags: ignoreversion
 Source: "..\driver\install-driver.cmd"; DestDir: "{app}\driver"; Flags: ignoreversion
+Source: "..\driver\allow-firewall.cmd"; DestDir: "{app}\driver"; Flags: ignoreversion
 Source: "..\driver\uninstall-driver.cmd"; DestDir: "{app}\driver"; Flags: ignoreversion
 Source: "..\src\*.cs"; DestDir: "{app}\src"; Flags: ignoreversion
 Source: "..\ui\host.html"; DestDir: "{app}\ui"; Flags: ignoreversion

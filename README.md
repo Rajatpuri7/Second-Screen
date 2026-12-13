@@ -29,14 +29,14 @@
 No accounts, no companion mobile app, and no background services left running after you quit.
 
 1. **Download** the latest release from [**GitHub Releases**](https://github.com/Rajatpuri7/Second-Screen/releases/latest):
-   - **Windows Installer (`SecondScreen-v1.0.0-win64-setup.exe`)** — Per-user setup with Start Menu shortcut and Windows uninstaller. Recommended for standard Windows 10 and Windows 11 PCs. *(If Windows 11 Smart App Control blocks the installer without a "Run anyway" option, download the Portable ZIP below instead.)*
-   - **Portable ZIP (`SecondScreen-v1.0.0-win64-portable.zip`, under 1 MB)** — Self-contained folder with no installation required. Recommended on Windows 11 PCs with **Smart App Control** enabled.
+   - **Windows Installer (`SecondScreen-v1.1.0-win64-setup.exe`)** — Per-user setup with Start Menu shortcut and Windows uninstaller. Recommended for standard Windows 10 and Windows 11 PCs. *(If Windows 11 Smart App Control blocks the installer without a "Run anyway" option, download the Portable ZIP below instead.)*
+   - **Portable ZIP (`SecondScreen-v1.1.0-win64-portable.zip`, under 1 MB)** — Self-contained folder with no installation required. Recommended on Windows 11 PCs with **Smart App Control** enabled.
 2. **Launch Second Screen:**
    - **Installer:** Open **Second Screen** from the Start Menu.
    - **Portable ZIP:** If **Smart App Control** is enabled, right-click the downloaded `.zip`, choose **Properties**, check **Unblock**, and click **OK** before extracting. Then extract the archive and double-click **`SecondScreen.exe`** — or double-click **`Start-SecondScreen.cmd`** on Windows 11 Smart App Control PCs.
 3. **Connect a screen:**
-   - *(First launch only)* If a notice appears at the top of the window, click **Install Driver** (one-time virtual display setup) or **Allow Access** (adds Private/Domain local-network firewall rules).
-   - Scan the QR code with your phone or tablet, connect via USB tethering, or open the displayed `http://<your-pc-ip>:47890` address on any laptop or Smart TV.
+   - *(First launch only)* If a notice appears at the top of the window, click **Install Driver** (one-time virtual display setup) or **Allow Access** (adds scoped local-subnet firewall rules for Private/Domain Wi-Fi and wired USB tethering).
+   - Scan the QR code with your phone or tablet, plug in a USB cable with USB tethering on (no Wi-Fi or Developer Options required), or open the displayed `http://<your-pc-ip>:47890` address on any laptop or Smart TV.
 
 > **Unsigned open-source builds:** Releases are built without a commercial EV signing certificate; the standalone `SecondScreen.exe` binary is deterministically reproducible via `build.ps1`. Windows SmartScreen may show *Windows protected your PC* on first launch — choose **More info -> Run anyway**, or use the Portable ZIP (right-click `.zip` -> **Properties -> Unblock** before extracting) with `Start-SecondScreen.cmd` on Windows 11 Smart App Control PCs. Checksums are published in `SHA256SUMS.txt` on every release.
 
@@ -44,14 +44,14 @@ No accounts, no companion mobile app, and no background services left running af
 
 ## What It Does
 
-- **Zero Client Install:** Works in modern Safari, Chrome, Edge, Firefox, and built-in Smart TV browsers — including iPads on iOS 15.0–17.0 via automatic Canvas rendering fallback (no companion app needed).
-- **Up to 3 Simultaneous Extended Displays:** Arrange up to three external screens around your PC with magnetic drag-and-drop, proportional aspect ratios (4:3 iPads, 16:10 tablets, 16:9 TVs, portrait phones), and full `0° / 90° / 180° / 270°` rotation.
-- **Sharp Text and Smooth Motion:** Uses GPU hardware H.264 video during scrolling and video playback, then automatically switches back to crisp high-detail desktop tiles once motion stops.
+- **Zero Client Install:** Works in modern Safari, Chrome, Edge, Firefox, and built-in Smart TV browsers — including iPads on iOS 15.0–17.0 via automatic Canvas rendering fallback (no companion app needed). Tap **Add to Home Screen** in the client drawer to save a 1-tap shortcut for future connects without re-scanning QR codes.
+- **Extend, Mirror & Fit Screen:** Extend up to 3 independent displays with magnetic drag-and-drop and `0° / 90° / 180° / 270°` rotation, switch to **Mirror** anytime to mirror `This PC` live without changing your laptop resolution, use **Fit Screen** (or enter **Fullscreen**) to match your device's exact aspect ratio without black bars, or click **Pause / Extend** on Windows to detach and re-attach a screen cleanly.
+- **Sharp Text and Smooth Motion:** Uses GPU hardware H.264 video with adaptive bitrate congestion control during scrolling, window dragging, and video playback, then seamlessly switches back to crisp high-detail desktop tiles once motion stops.
 - **Three Connection Paths:**
   - **Wi-Fi / Mobile Hotspot:** One-tap QR code or 4-digit Room Code, showing your active Wi-Fi network name and band *(when available)* right on the Connect card.
-  - **USB Cable:** Automatic detection for Android USB tethering (and cellular iPhones/iPads with Apple's USB driver), plus automatic wired support when Android `adb` is present.
+  - **Plug-and-Play USB Cable:** Plug in your USB cable and enable **USB tethering** on Android (or **Personal Hotspot** on cellular iPhone/iPad with Apple's USB driver) — no Developer Options, USB Debugging, or ADB required. Second Screen auto-detects the wired link, prioritizes the USB QR code (with a **USB / Wi-Fi** switcher and interactive **Setup Guide**), configures offline wired firewall rules when **Allow Access** is clicked once, and sets USB adapter metric `500` so PC internet stays on Wi-Fi/Ethernet.
   - **Smart TV:** Open the direct IP address on port `47890`, select **Request Access**, confirm the 4-digit match code, and click **Approve** on your PC.
-- **Touch, Keyboard, Clipboard & Audio:** Multi-touch gestures (tap, drag, two-finger right-click, two-finger scroll, pinch zoom), mobile on-screen keyboard, bidirectional clipboard sync, and system playback audio (`PC`, `Screen`, or `Both`).
+- **Native Windows 11 Multi-Touch, Keyboard, Clipboard & Audio:** Full native touch injection (tap, drag, two-finger right-click/scroll/pinch with desktop icon zoom protection, three-finger Task View/Show Desktop/app switching, four-finger virtual desktop swipe & Quick Settings tap), mobile on-screen keyboard, bidirectional clipboard sync, and system playback audio (`PC`, `Screen`, or `Both`) with a 1-tap **Tap for Sound** unlock pill.
 - **Clean Exit:** Closing the window immediately detaches all virtual monitors, closes port `47890`, and leaves zero background processes running. Brief Wi-Fi drops preserve your monitor layout for 20 seconds so open windows stay put while your device reconnects.
 
 ---
