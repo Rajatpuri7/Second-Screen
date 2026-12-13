@@ -1,8 +1,11 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Questions & Discussions
+    url: https://github.com/Rajatpuri7/Second-Screen/discussions
+    about: Ask setup questions, share hardware feedback, or request tips from the community.
   - name: Report a Security Vulnerability
-    url: https://github.com/Rajatpuri7/second-screen/security/advisories/new
+    url: https://github.com/Rajatpuri7/Second-Screen/security/advisories/new
     about: Privately report security vulnerabilities instead of opening a public issue.
   - name: User Guide & Troubleshooting
-    url: https://github.com/Rajatpuri7/second-screen/blob/main/USER_GUIDE.md
+    url: https://github.com/Rajatpuri7/Second-Screen/blob/main/USER_GUIDE.md
     about: Check setup steps for Wi-Fi, USB tethering, Smart TVs, and Windows Firewall.

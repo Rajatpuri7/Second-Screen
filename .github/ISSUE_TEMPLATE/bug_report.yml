@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you for reporting a bug. Please check [USER_GUIDE.md](https://github.com/Rajatpuri7/second-screen/blob/main/USER_GUIDE.md) first for common Wi-Fi, firewall, and Smart App Control fixes.
+        Thank you for reporting a bug. Please check [USER_GUIDE.md](https://github.com/Rajatpuri7/Second-Screen/blob/main/USER_GUIDE.md) first for common Wi-Fi, firewall, and Smart App Control fixes.
 
   - type: input
     id: version

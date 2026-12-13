@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Rajatpuri7/second-screen/releases/latest"><strong>Download for Windows x64</strong></a>
+  <a href="https://github.com/Rajatpuri7/Second-Screen/releases/latest"><strong>Download for Windows x64</strong></a>
   &middot;
   <a href="USER_GUIDE.md">User Guide</a>
   &middot;
@@ -28,28 +28,28 @@
 
 No accounts, no companion mobile app, and no background services left running after you quit.
 
-1. **Download** the latest release from [**GitHub Releases**](https://github.com/Rajatpuri7/second-screen/releases/latest):
-   - **Windows Installer (`SecondScreen-v1.0.0-win64-setup.exe`)** — Per-user setup with Start Menu shortcut and Windows uninstaller. Recommended for standard Windows 10 and Windows 11 PCs.
+1. **Download** the latest release from [**GitHub Releases**](https://github.com/Rajatpuri7/Second-Screen/releases/latest):
+   - **Windows Installer (`SecondScreen-v1.0.0-win64-setup.exe`)** — Per-user setup with Start Menu shortcut and Windows uninstaller. Recommended for standard Windows 10 and Windows 11 PCs. *(If Windows 11 Smart App Control blocks the installer without a "Run anyway" option, download the Portable ZIP below instead.)*
    - **Portable ZIP (`SecondScreen-v1.0.0-win64-portable.zip`, under 1 MB)** — Self-contained folder with no installation required. Recommended on Windows 11 PCs with **Smart App Control** enabled.
 2. **Launch Second Screen:**
    - **Installer:** Open **Second Screen** from the Start Menu.
-   - **Portable ZIP:** Extract the archive and double-click **`SecondScreen.exe`** — or double-click **`Start-SecondScreen.cmd`** if Windows 11 Smart App Control blocks unsigned executables.
+   - **Portable ZIP:** If **Smart App Control** is enabled, right-click the downloaded `.zip`, choose **Properties**, check **Unblock**, and click **OK** before extracting. Then extract the archive and double-click **`SecondScreen.exe`** — or double-click **`Start-SecondScreen.cmd`** on Windows 11 Smart App Control PCs.
 3. **Connect a screen:**
-   - *(First launch only)* If a notice appears at the top of the window, click **Install Driver** (one-time virtual display setup) or **Allow Access** (local-network firewall rule).
+   - *(First launch only)* If a notice appears at the top of the window, click **Install Driver** (one-time virtual display setup) or **Allow Access** (adds Private/Domain local-network firewall rules).
    - Scan the QR code with your phone or tablet, connect via USB tethering, or open the displayed `http://<your-pc-ip>:47890` address on any laptop or Smart TV.
 
-> **Unsigned open-source builds:** Releases are compiled reproducibly by GitHub Actions without a commercial EV signing certificate. Windows SmartScreen may show *Windows protected your PC* on first launch — choose **More info -> Run anyway**, or use the Portable ZIP with `Start-SecondScreen.cmd` on Windows 11 Smart App Control PCs. Checksums are published in `SHA256SUMS.txt` on every release.
+> **Unsigned open-source builds:** Releases are built without a commercial EV signing certificate; the standalone `SecondScreen.exe` binary is deterministically reproducible via `build.ps1`. Windows SmartScreen may show *Windows protected your PC* on first launch — choose **More info -> Run anyway**, or use the Portable ZIP (right-click `.zip` -> **Properties -> Unblock** before extracting) with `Start-SecondScreen.cmd` on Windows 11 Smart App Control PCs. Checksums are published in `SHA256SUMS.txt` on every release.
 
 ---
 
 ## What It Does
 
-- **Zero Client Install:** Works in Safari, Chrome, Edge, Firefox, and built-in Smart TV browsers — including older tablets earlier than iOS 17.1 via automatic Canvas rendering fallback.
+- **Zero Client Install:** Works in modern Safari, Chrome, Edge, Firefox, and built-in Smart TV browsers — including iPads on iOS 15.0–17.0 via automatic Canvas rendering fallback (no companion app needed).
 - **Up to 3 Simultaneous Extended Displays:** Arrange up to three external screens around your PC with magnetic drag-and-drop, proportional aspect ratios (4:3 iPads, 16:10 tablets, 16:9 TVs, portrait phones), and full `0° / 90° / 180° / 270°` rotation.
-- **Sharp Text and Smooth Motion:** Uses GPU hardware H.264 video during scrolling and video playback, then automatically refines static screens back to crisp full-color text once motion stops.
+- **Sharp Text and Smooth Motion:** Uses GPU hardware H.264 video during scrolling and video playback, then automatically switches back to crisp high-detail desktop tiles once motion stops.
 - **Three Connection Paths:**
-  - **Wi-Fi / Mobile Hotspot:** One-tap QR code or 4-digit Room Code, with active Wi-Fi network name and band shown right on the Connect card.
-  - **USB Cable:** Automatic detection for Android USB tethering (and cellular iPhones/iPads with Apple's USB driver), plus loopback support for optional `adb reverse`.
+  - **Wi-Fi / Mobile Hotspot:** One-tap QR code or 4-digit Room Code, showing your active Wi-Fi network name and band *(when available)* right on the Connect card.
+  - **USB Cable:** Automatic detection for Android USB tethering (and cellular iPhones/iPads with Apple's USB driver), plus automatic wired support when Android `adb` is present.
   - **Smart TV:** Open the direct IP address on port `47890`, select **Request Access**, confirm the 4-digit match code, and click **Approve** on your PC.
 - **Touch, Keyboard, Clipboard & Audio:** Multi-touch gestures (tap, drag, two-finger right-click, two-finger scroll, pinch zoom), mobile on-screen keyboard, bidirectional clipboard sync, and system playback audio (`PC`, `Screen`, or `Both`).
 - **Clean Exit:** Closing the window immediately detaches all virtual monitors, closes port `47890`, and leaves zero background processes running. Brief Wi-Fi drops preserve your monitor layout for 20 seconds so open windows stay put while your device reconnects.
@@ -87,14 +87,14 @@ No accounts, no companion mobile app, and no background services left running af
 | :--- | :--- |
 | `Ctrl + Alt + M` | Move the active window to the next display |
 | `Ctrl + Alt + I` | Flash native **Identify** numbers on all displays |
-| `Ctrl + Alt + B` | Blank the primary PC screen (move mouse or press any key to wake) |
+| `Ctrl + Alt + B` | Sleep physical monitors (move mouse or press any key to wake) |
 
 ---
 
 ## Local-Network Security
 
 - **Local Network Only:** Non-local internet connections are dropped at the socket layer before reading a single byte. There are no cloud relays, accounts, or outbound telemetry.
-- **Loopback-Isolated Controls:** Host controls and APIs accept requests exclusively from your own PC and require a per-launch cryptographic token. Room Codes lock out and rotate automatically after 5 failed attempts.
+- **Loopback-Isolated Controls:** Host controls and APIs accept requests exclusively from your own PC and require a per-launch cryptographic token. Room Codes lock out and rotate automatically after 5 failed attempts per device (or 12 across multiple addresses).
 - **Plain-HTTP Trust Boundary:** Second Screen uses plain HTTP on port `47890` so phones, tablets, and Smart TVs connect in one tap without untrusted certificate prompts. Use it on trusted home, office, or USB networks — not shared public Wi-Fi.
 
 See [`SECURITY.md`](SECURITY.md) for the full threat model, bundled driver certificate transparency, and SHA-256 verification steps.
@@ -109,14 +109,14 @@ Requires only Windows 10 or Windows 11 (64-bit) with its built-in `.NET Framewor
 # Compile deterministic bin\SecondScreen.exe and dist\SecondScreen-Portable-win64.zip
 powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1
 
-# Verify struct ABI, embedded UI assets, and SudoVDA driver
+# Verify driver ABI, runtime assets, and SudoVDA status
 powershell -NoProfile -ExecutionPolicy Bypass -File Launch-SecondScreen.ps1 --self-test
 
 # Run static hygiene and QR regression checks (Python 3 stdlib + Microsoft Edge)
 python -B tests\verify_all.py --qr-only
 ```
 
-To also build the per-user Windows Installer locally (requires [Inno Setup 6](https://jrsoftware.org/isinfo.php)):
+To also build the per-user Windows Installer locally (requires [Inno Setup 6.3+](https://jrsoftware.org/inno-setup)):
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 -BuildInstaller
