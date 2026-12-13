@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -19,9 +20,9 @@
   --hair:rgba(255,255,255,.08);
   --t1:#F5F5F7;
   --t2:#98989F;
-  --t3:#8E8E93;
-  --accent:#0A84FF;
-  --accent-h:#2492FF;
+  --t3:#9A9AA1;
+  --accent:#0071E3;
+  --accent-h:#1482F0;
   --green:#30D158;
   --red:#FF453A;
   --ease:cubic-bezier(.2,0,0,1);
@@ -40,7 +41,7 @@ button:focus-visible,input:focus-visible{
 
 /* Full-Bleed 100vw x 100vh Unobstructed Display Stage */
 #stage{
-  position:fixed;inset:0;width:100vw;height:100vh;
+  position:fixed;top:0;right:0;bottom:0;left:0;inset:0;width:100vw;height:100vh;
   display:flex;align-items:center;justify-content:center;
   background:#000000;overflow:hidden;touch-action:none;cursor:default;
 }
@@ -59,14 +60,14 @@ button:focus-visible,input:focus-visible{
 
 /* Calm Connection Lobby & Smart TV Approval Sheet */
 #lobby{
-  position:fixed;inset:0;z-index:40;background:var(--bg);
+  position:fixed;top:0;right:0;bottom:0;left:0;inset:0;z-index:40;background:var(--bg);
   display:flex;align-items:center;justify-content:center;overflow-y:auto;
   padding:calc(20px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
   transition:opacity .22s var(--ease);
 }
 #lobby.hide{opacity:0;pointer-events:none;visibility:hidden}
 .sheet{
-  width:min(380px,100%);background:var(--sheet);
+  width:100%;max-width:380px;background:var(--sheet);
   border:1px solid var(--border);border-radius:18px;padding:24px 22px 22px;
   box-shadow:0 20px 48px rgba(0,0,0,.52);text-align:center;
 }
@@ -149,7 +150,7 @@ button:focus-visible,input:focus-visible{
 
 /* Backdrop Scrim + Single Calm Slide-Out Control Drawer (0 clipping at 390px & 768px) */
 #drawerScrim{
-  position:fixed;inset:0;z-index:34;background:rgba(0,0,0,.28);
+  position:fixed;top:0;right:0;bottom:0;left:0;inset:0;z-index:34;background:rgba(0,0,0,.28);
   opacity:0;pointer-events:none;transition:opacity .2s var(--ease);
 }
 #drawerScrim.open{opacity:1;pointer-events:auto}
@@ -157,7 +158,7 @@ button:focus-visible,input:focus-visible{
   position:fixed;
   top:calc(12px + env(safe-area-inset-top));
   left:calc(12px + env(safe-area-inset-left));
-  width:min(276px,calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  width:calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));max-width:276px;
   max-height:calc(100vh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow-y:auto;overscroll-behavior:contain;z-index:35;
   border-radius:16px;padding:12px 12px 13px;
@@ -192,7 +193,7 @@ button:focus-visible,input:focus-visible{
 .tile:hover{background:rgba(255,255,255,.12)}
 .tile:active{opacity:.85}
 .tile.on{background:var(--accent);border-color:transparent;color:#FFFFFF}
-.tile.on .tile-sub{color:rgba(255,255,255,.82)}
+.tile.on .tile-sub{color:rgba(255,255,255,.94)}
 .tile:disabled{opacity:.42;cursor:default}
 .tile-ico{width:18px;height:18px;flex-shrink:0;display:flex;align-items:center;justify-content:center}
 .tile-txt{min-width:0;flex:1}
@@ -396,6 +397,7 @@ const stage=$('stage'), cv=$('cv'), ctx=cv.getContext('2d',{alpha:false,desynchr
 const vid=$('vid'), keepAliveVid=$('keepAliveVid'), curSvg=$('curSvg');
 const qs=new URLSearchParams(location.search);
 const urlToken=qs.get('token')||'';
+if(urlToken&&window.history&&history.replaceState){try{history.replaceState(null,'',location.pathname);}catch(_){}}
 
 // Mandatory iOS 17.1+ ManagedMediaSource gate (S100/S101)
 const MSE_CTOR=window.ManagedMediaSource||window.MediaSource||null;
@@ -500,7 +502,7 @@ pinEls.forEach((el,idx)=>{
     if(e.key==='Enter')connect(false);
   };
   el.onpaste=e=>{
-    const p=(e.clipboardData?.getData('text')||'').replace(/\D/g,'').slice(0,4);
+    const p=((e.clipboardData&&e.clipboardData.getData('text'))||'').replace(/\D/g,'').slice(0,4);
     if(p.length){e.preventDefault();p.split('').forEach((c,i)=>{if(pinEls[i])pinEls[i].value=c;});if(p.length===4)connect(false);}
   };
 });
@@ -574,8 +576,12 @@ let audioCtx=null, nextAudioTime=0;
 const STEP_T=[7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,80,88,97,107,118,130,143,157,173,190,209,230,253,279,307,337,371,408,449,494,544,598,658,724,796,876,963,1060,1166,1282,1411,1552,1707,1878,2066,2272,2499,2749,3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,8630,9493,10442,11487,12635,13899,15289,16818,18500,20350,22385,24623,27086,29794,32767];
 const IDX_T=[-1,-1,-1,-1,2,4,6,8,-1,-1,-1,-1,2,4,6,8];
 function ensureAudioCtx(){
-  if(!audioCtx){audioCtx=new(window.AudioContext||window.webkitAudioContext)();nextAudioTime=audioCtx.currentTime;}
-  if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});
+  if(!audioCtx){
+    audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+    nextAudioTime=audioCtx.currentTime;
+    audioCtx.onstatechange=syncDrawerState;
+  }
+  if(audioCtx.state==='suspended')audioCtx.resume().then(syncDrawerState).catch(()=>{});
 }
 function decodeAdpcm(dv,buf){
   if(!audioOn||!audioCtx||audioCtx.state!=='running'||buf.byteLength<16)return;
@@ -615,8 +621,9 @@ function syncDrawerState(){
   const tOn=touchMode==='touch';
   $('bTouch').classList.toggle('on',tOn);
   $('touchSub').textContent=tOn?'On':'View Only';
-  $('bAudio').classList.toggle('on',audioOn);
-  $('audioSub').textContent=audioOn?'On':'Off';
+  const audioLive=audioOn&&!!audioCtx&&audioCtx.state==='running';
+  $('bAudio').classList.toggle('on',audioLive);
+  $('audioSub').textContent=audioLive?'On':(audioOn?'Tap to enable':'Off');
   const fsOn=!!(document.fullscreenElement||document.webkitFullscreenElement);
   $('bFs').classList.toggle('on',fsOn);
   $('bFs').disabled=!canFullscreen;
@@ -784,6 +791,16 @@ async function drainDeltaQueue(){
     }
   }finally{deltaBusy=false;}
 }
+function decodeJpegTile(blob){
+  if(typeof createImageBitmap==='function')return createImageBitmap(blob);
+  return new Promise((resolve,reject)=>{
+    const u=URL.createObjectURL(blob), im=new Image();
+    im.onload=()=>{URL.revokeObjectURL(u);resolve(im);};
+    im.onerror=()=>{URL.revokeObjectURL(u);reject(new Error('img'));};
+    im.src=u;
+  });
+}
+function releaseTile(bm){if(bm&&typeof bm.close==='function')bm.close();}
 async function handleDeltaFrame(buf){
   const t0=performance.now();
   const dv=new DataView(buf);
@@ -803,16 +820,16 @@ async function handleDeltaFrame(buf){
     off+=12;
     const blob=new Blob([new Uint8Array(buf,off,len)],{type:'image/jpeg'});
     off+=len;
-    tasks.push(createImageBitmap(blob).then(bm=>({x,y,w,h,bm})));
+    tasks.push(decodeJpegTile(blob).then(bm=>({x,y,w,h,bm})));
   }
   let decoded;
   try{decoded=await Promise.all(tasks);}catch(_){sendAck(fid,performance.now()-t0);return;}
   if(fid<lastDrawnFid){
-    for(let i=0;i<decoded.length;i++)decoded[i].bm.close();
+    for(let i=0;i<decoded.length;i++)releaseTile(decoded[i].bm);
     return;
   }
   lastDrawnFid=fid;
-  for(let i=0;i<decoded.length;i++){const d=decoded[i];ctx.drawImage(d.bm,d.x,d.y,d.w,d.h);d.bm.close();}
+  for(let i=0;i<decoded.length;i++){const d=decoded[i];ctx.drawImage(d.bm,d.x,d.y,d.w,d.h);releaseTile(d.bm);}
   // Switch from <video> to <canvas> ONLY AFTER fresh crisp RGB tiles are painted (zero stale-canvas flash!)
   if(mse){resetMse();lastFmp4Init=null;mseNeedKey=false;}
   if(activeSurface!=='canvas'){setActiveSurface('canvas');startDeltaKeepAlive();}
@@ -1636,7 +1653,8 @@ function getDrawerFocusable(){
   return DRAWER_ORDER.map(id=>$(id)).filter(el=>el&&!el.disabled&&el.offsetParent!==null);
 }
 function isTvBackKey(e){
-  return e.key==='Escape'||e.key==='ContextMenu'||e.key==='Menu'||e.key==='BrowserBack'||e.keyCode===461||e.keyCode===10009;
+  if(e.key==='Escape')return isTV||drawerOpen;
+  return e.key==='ContextMenu'||e.key==='Menu'||e.key==='BrowserBack'||e.keyCode===461||e.keyCode===10009;
 }
 
 addEventListener('keydown',e=>{
@@ -1688,8 +1706,8 @@ addEventListener('keydown',e=>{
     return;
   }
 
-  // Forward live desktop keyboard input when drawer is closed
-  if(!ws||ws.readyState!==1)return;
+  // Forward live desktop keyboard input when drawer is closed and Touch/Input is enabled
+  if(!ws||ws.readyState!==1||touchMode!=='touch')return;
   if(document.activeElement===$('kbProxy')||document.activeElement===$('clipPaste'))return;
   if(handleSpecialKey(e))return;
   if((e.ctrlKey||e.metaKey)&&!e.altKey){

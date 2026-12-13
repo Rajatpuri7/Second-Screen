@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
@@ -20,10 +21,11 @@
   --border-s:rgba(255,255,255,.15);
   --hair:rgba(255,255,255,.07);
   --t1:#F5F5F7;
-  --t2:#98989F;
-  --accent:#0A84FF;
-  --accent-h:#2492FF;
-  --accent-bg:rgba(10,132,255,.16);
+  --t2:#9D9DA4;
+  --accent:#0071E3;
+  --accent-h:#1482F0;
+  --accent-t:#5AC8FA;
+  --accent-bg:rgba(10,132,255,.20);
   --green:#30D158;
   --amber:#FF9F0A;
   --amber-bg:rgba(255,159,10,.12);
@@ -53,16 +55,17 @@
   --border-s:rgba(0,0,0,.15);
   --hair:rgba(0,0,0,.065);
   --t1:#1D1D1F;
-  --t2:#6E6E73;
-  --accent:#007AFF;
-  --accent-h:#0066D6;
-  --accent-bg:rgba(0,122,255,.12);
+  --t2:#58585E;
+  --accent:#0062CC;
+  --accent-h:#0052AD;
+  --accent-t:#0056B3;
+  --accent-bg:rgba(0,104,218,.13);
   --green:#28CD41;
   --amber:#D97706;
   --amber-bg:rgba(245,158,11,.10);
   --amber-bd:rgba(217,119,6,.28);
   --amber-t:#92400E;
-  --red:#FF3B30;
+  --red:#D70015;
   --bezel:#FFFFFF;
   --bezel-bd:rgba(0,0,0,.18);
   --bezel-bar:#1D1D1F;
@@ -113,6 +116,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 }
 .seg button:hover{color:var(--t1)}
 .seg button.on{background:var(--seg-thumb);color:var(--t1);box-shadow:var(--shadow-sm)}
+.seg button:disabled{opacity:.42;pointer-events:none}
 .seg.sm button{font-size:11.5px;padding:3px 9px}
 .seg.xs button{font-size:11px;padding:3px 6px}
 
@@ -153,7 +157,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 }
 .disp-item:hover{background:rgba(128,128,136,.12)}
 .disp-item.sel{background:var(--accent-bg)}
-.disp-item.sel .di-name,.disp-item.sel .di-ico{color:var(--accent)}
+.disp-item.sel .di-name,.disp-item.sel .di-ico{color:var(--accent-t)}
 .di-ico{width:17px;height:17px;display:flex;align-items:center;justify-content:center;color:var(--t2);flex-shrink:0}
 .di-meta{min-width:0;flex:1}
 .di-name{font-size:12.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -235,7 +239,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 }
 .mon.ext{cursor:grab}
 .mon.dragging{cursor:grabbing;z-index:20;opacity:.92}
-.mon.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent),var(--shadow-bezel)}
+.mon.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),var(--shadow-bezel);z-index:2}
 .mon-menubar{position:absolute;top:0;left:0;right:0;height:5px;background:var(--bezel-bar);opacity:.9}
 .mon-num{position:absolute;top:8px;left:7px;font-size:10px;font-weight:600;color:var(--bezel-s);line-height:1}
 .mon.ext .mon-num{top:6px}
@@ -272,7 +276,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 }
 .zq-url{
   display:inline-block;margin-top:7px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
-  font-size:11.5px;color:var(--accent);cursor:pointer;text-decoration:none;
+  font-size:11.5px;color:var(--accent-t);cursor:pointer;text-decoration:none;
   max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
 .zq-url:hover{text-decoration:underline}
@@ -300,7 +304,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 .row-val{font-size:12px;color:var(--t2);font-variant-numeric:tabular-nums;white-space:nowrap}
 .row-link{
   border:none;background:transparent;padding:0;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
-  font-size:11.5px;color:var(--accent);cursor:pointer;font-variant-numeric:tabular-nums;
+  font-size:11.5px;color:var(--accent-t);cursor:pointer;font-variant-numeric:tabular-nums;
 }
 .row-link:hover{text-decoration:underline}
 .row-acts{display:flex;align-items:center;gap:6px;flex-shrink:0}
@@ -351,7 +355,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 .kv:last-child{border-bottom:none}
 .kv-k{color:var(--t2);flex-shrink:0}
 .kv-v{font-size:11.5px;color:var(--t2);text-align:right;font-variant-numeric:tabular-nums}
-.kv-v.link{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--accent);cursor:pointer}
+.kv-v.link{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--accent-t);cursor:pointer}
 .kv-v.link:hover{text-decoration:underline}
 
 .toast{
@@ -496,7 +500,8 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
     <div class="kv-list">
       <div class="kv"><span class="kv-k">Wi-Fi</span><span class="kv-v link" id="kUrl" tabindex="0">—</span></div>
       <div class="kv"><span class="kv-k">USB</span><span class="kv-v" id="kUsb">Standby</span></div>
-      <div class="kv"><span class="kv-k">Smart TV</span><span class="kv-v">Open Wi-Fi address and select Request Access</span></div>
+      <div class="kv" id="kHsRow" style="display:none"><span class="kv-k">Mobile Hotspot</span><span class="kv-v link" id="kHs" tabindex="0">—</span></div>
+      <div class="kv"><span class="kv-k">Smart TV</span><span class="kv-v">Open Wi-Fi address/tv and select Request Access</span></div>
       <div class="kv"><span class="kv-k">Firewall</span><span class="kv-v" id="kFw">Ready</span></div>
     </div>
   </div>
@@ -742,8 +747,8 @@ function renderWell(d){
   const slotMap={};
   (d.slots||[]).forEach(s=>{if(s.connected&&s.gdi)slotMap[s.gdi.toLowerCase()]=s;});
 
-  if(displays.length===1){
-    const m=displays[0], lanUrl=getLanUrl(d), reqPin=!!d.require_pin;
+  if((d.active_clients||0)===0){
+    const m=displays.find(x=>x.primary)||displays[0], lanUrl=getLanUrl(d), reqPin=!!d.require_pin;
     const wifiLbl=d.wifi_ssid?(d.wifi_ssid+(d.wifi_band?(' · '+d.wifi_band):'')):'';
     $('arrHint').textContent='Up to 3 extended displays';
     const zSig=`${m.name}|${m.w}x${m.h}|${d.pin||''}|${reqPin?1:0}|${lanUrl}|${lastQrUrl}|${wifiLbl}`;
@@ -862,6 +867,7 @@ function renderInspector(d){
 
   const disp=(d.displays||[]).find(x=>x.gdi&&sl.gdi&&x.gdi.toLowerCase()===sl.gdi.toLowerCase());
   const side=disp?disp.side:'right', orient=sl.orient||0, reqC=sl.req_codec||'auto', isUsb=isUsbTransport(sl.transport);
+  const qualTxt=String(sl.codec||'').indexOf('H.264')>=0?((sl.dropped||0)+' drops'):('Q'+(sl.abr_q||84)+' · '+(sl.dropped||0)+' drops');
   const sig=`slot:${sl.slot}|${sl.name}|${sl.form}|${sl.width}x${sl.height}|${sl.fps_target||60}|${sl.transport}|${side}|${orient}|${reqC}|${sl.touch?1:0}`;
   if(sig===lastInspSig&&$('dgSum')){
     $('dgSum').textContent=`${Number(sl.fps||0).toFixed(0)} fps · ${Number(sl.rtt_ms||0).toFixed(1)} ms`;
@@ -870,7 +876,7 @@ function renderInspector(d){
     $('dgHost').textContent=`${Number(sl.cap_ms||0).toFixed(1)} + ${Number(sl.enc_ms||0).toFixed(1)} ms`;
     $('dgMbps').textContent=`${Number(sl.mbps||0).toFixed(2)} Mbps`;
     $('dgCodec').textContent=sl.codec||'—';
-    $('dgQual').textContent=`Q${sl.abr_q||84} · ${sl.dropped||0} drops`;
+    $('dgQual').textContent=qualTxt;
     return;
   }
   lastInspSig=sig;
@@ -934,7 +940,7 @@ function renderInspector(d){
         <div class="dg-cell"><div class="dg-k">Cap + Enc</div><div class="dg-v" id="dgHost">${Number(sl.cap_ms||0).toFixed(1)} + ${Number(sl.enc_ms||0).toFixed(1)} ms</div></div>
         <div class="dg-cell"><div class="dg-k">Bitrate</div><div class="dg-v" id="dgMbps">${Number(sl.mbps||0).toFixed(2)} Mbps</div></div>
         <div class="dg-cell"><div class="dg-k">Codec</div><div class="dg-v" id="dgCodec">${escHtml(sl.codec||'—')}</div></div>
-        <div class="dg-cell"><div class="dg-k">Quality</div><div class="dg-v" id="dgQual">Q${sl.abr_q||84} · ${sl.dropped||0} drops</div></div>
+        <div class="dg-cell"><div class="dg-k">Quality</div><div class="dg-v" id="dgQual">${qualTxt}</div></div>
       </div>
     </div>`;
 }
@@ -998,12 +1004,21 @@ function applyState(d){
   $('kUrl').textContent=lanUrl||'—';$('kUrl').dataset.copy=lanUrl;$('kUrl').title=wifiTag?('Wi-Fi: '+wifiTag):'';
   $('kUsb').textContent=usbUrl||'Not connected';
   $('kUsb').className='kv-v'+(usbUrl?' link':'');$('kUsb').dataset.copy=usbUrl;
-  $('kFw').textContent=fwIssue?'Blocked — Allow Access':'Ready';
+  const hsUrl=d.hotspot_url||'';
+  $('kHsRow').style.display=hsUrl?'':'none';
+  $('kHs').textContent=hsUrl||'—';$('kHs').dataset.copy=hsUrl;
+  $('kFw').textContent=fwIssue?(d.network_public?'Public Wi-Fi — switch to Private':'Blocked — Allow Access'):'Ready';
   $('kFw').style.color=fwIssue?'var(--amber)':'var(--green)';
   $('kFw').style.cursor=fwIssue?'pointer':'default';
   $('kFw').onclick=fwIssue?(()=>$('bFixFw').click()):null;
 
-  qa('#topoSeg button').forEach(b=>{const on=b.dataset.t===d.topology;b.classList.toggle('on',on);b.setAttribute('aria-selected',on?'true':'false');});
+  const hasClients=(d.active_clients||0)>0;
+  qa('#topoSeg button').forEach(b=>{
+    const on=b.dataset.t===d.topology;
+    b.classList.toggle('on',on);
+    b.setAttribute('aria-selected',on?'true':'false');
+    b.disabled=!hasClients&&b.dataset.t!=='extend';
+  });
   qa('#aSeg button').forEach(b=>b.classList.toggle('on',b.dataset.a===d.audio_mode));
   const aSlot=(d.slots||[]).find(s=>s.connected&&s.slot===(d.audio_slot||1));
   const tName=(aSlot&&aSlot.name)||('Display '+(d.audio_slot||1));
@@ -1099,7 +1114,7 @@ qa('#aSeg button').forEach(b=>b.onclick=async()=>{
   const sl=getSelectedSlot(state);
   toast((await api('/api/audio',{mode:b.dataset.a,slot:sl?sl.slot:1})).message);fetchStatus();
 });
-['kUrl','kUsb'].forEach(id=>{
+['kUrl','kUsb','kHs'].forEach(id=>{
   $(id).onclick=()=>{const t=$(id).dataset.copy||'';if(t.startsWith('http'))copyText(t);};
   $(id).onkeydown=e=>{if(e.key==='Enter'||e.key===' '){const t=$(id).dataset.copy||'';if(t.startsWith('http')){e.preventDefault();copyText(t);}}};
 });
