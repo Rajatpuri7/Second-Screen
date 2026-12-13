@@ -245,10 +245,10 @@ namespace SecondScreen
                 else
                 {
                     string s = (side ?? "right").ToLowerInvariant();
-                    if (s == "left") { nx = -tw; ny = (ph - th) / 2; }
+                    if (s == "left") { nx = -tw; ny = 0; }
                     else if (s == "above") { nx = (pw - tw) / 2; ny = -th; }
                     else if (s == "below") { nx = (pw - tw) / 2; ny = ph; }
-                    else { nx = pw; ny = (ph - th) / 2; }
+                    else { nx = pw; ny = 0; }
                 }
 
                 // Resolve overlaps against ALL other active monitors and snap magnetically to closest edge
@@ -319,7 +319,11 @@ namespace SecondScreen
             foreach (Win32.RECT a in anchors)
             {
                 int cy = Math.Max(a.Top - th + 80, Math.Min(a.Bottom - 80, ny));
+                if (Math.Abs(cy - a.Top) <= 80) cy = a.Top;
+                else if (Math.Abs((cy + th) - a.Bottom) <= 80) cy = a.Bottom - th;
                 int cx = Math.Max(a.Left - tw + 80, Math.Min(a.Right - 80, nx));
+                if (Math.Abs(cx - a.Left) <= 80) cx = a.Left;
+                else if (Math.Abs((cx + tw) - a.Right) <= 80) cx = a.Right - tw;
                 int[,] cands = new int[,]
                 {
                     { a.Right, cy },
@@ -397,6 +401,23 @@ namespace SecondScreen
             }
         }
 
+        public string GetPrimaryGdiName()
+        {
+            string primary = null;
+            Win32.EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, delegate(IntPtr hm, IntPtr hdc, ref Win32.RECT rc, IntPtr data)
+            {
+                Win32.MONITORINFOEX mi = new Win32.MONITORINFOEX();
+                mi.cbSize = (uint)Marshal.SizeOf(typeof(Win32.MONITORINFOEX));
+                if (Win32.GetMonitorInfoW(hm, ref mi) && (mi.dwFlags & 1) != 0)
+                {
+                    primary = mi.szDevice;
+                    return false;
+                }
+                return true;
+            }, IntPtr.Zero);
+            return primary;
+        }
+
         public bool SetTopologyMode(string mode, out string message)
         {
             string m = (mode ?? "extend").ToLowerInvariant();
@@ -405,20 +426,43 @@ namespace SecondScreen
                 message = "Unknown topology mode: " + mode;
                 return false;
             }
+            string prev = CurrentTopologyMode;
             CurrentTopologyMode = m;
             try
             {
+                if (m == "clone")
+                {
+                    if (prev == "external")
+                    {
+                        Win32.SetDisplayConfig(0, null, 0, null, Win32.SDC_APPLY | Win32.SDC_TOPOLOGY_INTERNAL);
+                        Thread.Sleep(250);
+                    }
+                    message = "Mirror Screens";
+                    return true;
+                }
+                if (m == "extend")
+                {
+                    if (prev == "external" || prev == "internal")
+                    {
+                        Win32.SetDisplayConfig(0, null, 0, null, Win32.SDC_APPLY | Win32.SDC_TOPOLOGY_EXTEND);
+                        Thread.Sleep(250);
+                    }
+                    message = "Extended Desktop";
+                    return true;
+                }
                 string displaySwitch = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "DisplaySwitch.exe");
                 ProcessStartInfo psi = new ProcessStartInfo(displaySwitch, "/" + m);
                 psi.CreateNoWindow = true;
                 psi.UseShellExecute = false;
-                Process.Start(psi);
-                message = m == "extend" ? "Extended Desktop" : (m == "clone" ? "Mirror Screens" : (m == "external" ? "External Screens Only" : "PC Screen Only"));
+                Process proc = Process.Start(psi);
+                if (proc != null) proc.WaitForExit(1500);
+                Thread.Sleep(200);
+                message = m == "external" ? "External Screens Only" : "PC Screen Only";
                 return true;
             }
             catch (Exception ex)
             {
-                message = "DisplaySwitch failed: " + ex.Message;
+                message = "Display topology switch failed: " + ex.Message;
                 return false;
             }
         }

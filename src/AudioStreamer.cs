@@ -17,6 +17,8 @@ namespace SecondScreen
         private static readonly Guid IID_IAudioClient         = new Guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2");
         private static readonly Guid IID_IAudioCaptureClient  = new Guid("C8ADBD64-E71E-48a0-A4DE-185C395CD317");
         private static readonly Guid IID_IAudioEndpointVolume = new Guid("5CDF2C82-841E-4546-9722-0CF74078229A");
+        private static readonly Guid SUBTYPE_IEEE_FLOAT       = new Guid("00000003-0000-0010-8000-00aa00389b71");
+        private static readonly Guid SUBTYPE_PCM              = new Guid("00000001-0000-0010-8000-00aa00389b71");
 
         private const uint AUDCLNT_STREAMFLAGS_LOOPBACK = 0x00020000;
 
@@ -157,6 +159,7 @@ namespace SecondScreen
                 _running = true;
                 _thread = new Thread(LoopbackThread);
                 _thread.IsBackground = true;
+                _thread.Priority = ThreadPriority.Highest;
                 _thread.Name = "SecondScreen-WASAPI";
                 _thread.Start();
             }
@@ -179,110 +182,144 @@ namespace SecondScreen
 
         private unsafe void LoopbackThread()
         {
-            try { CoInitializeEx(IntPtr.Zero, 0); } catch { }
-            int[] pred = new int[2];
-            int[] stepIdx = new int[2];
-
-            while (_running)
+            bool timerBoosted = false;
+            try { timerBoosted = (Win32.timeBeginPeriod(1) == 0); } catch { }
+            try
             {
-                IntPtr en = IntPtr.Zero, dev = IntPtr.Zero, ac = IntPtr.Zero, cap = IntPtr.Zero, fmt = IntPtr.Zero;
-                bool deviceInvalidated = false;
-                try
+                try { CoInitializeEx(IntPtr.Zero, 0); } catch { }
+                int[] pred = new int[2];
+                int[] stepIdx = new int[2];
+
+                while (_running)
                 {
-                    Guid cl = CLSID_MMDeviceEnumerator, ii = IID_IMMDeviceEnumerator;
-                    if (CoCreateInstance(ref cl, IntPtr.Zero, 23, ref ii, out en) != 0 || en == IntPtr.Zero) { Thread.Sleep(400); continue; }
-                    if (Vt<GetDefEpDel>(en, 4)(en, 0, 0, out dev) != 0 || dev == IntPtr.Zero) { Thread.Sleep(400); continue; }
-
-                    Guid gAc = IID_IAudioClient;
-                    if (Vt<ActivateDel>(dev, 3)(dev, ref gAc, 23, IntPtr.Zero, out ac) != 0 || ac == IntPtr.Zero) { Thread.Sleep(400); continue; }
-                    if (Vt<GetMixFmtDel>(ac, 8)(ac, out fmt) != 0 || fmt == IntPtr.Zero) { Thread.Sleep(400); continue; }
-
-                    WAVEFORMATEX wf = (WAVEFORMATEX)Marshal.PtrToStructure(fmt, typeof(WAVEFORMATEX));
-                    int rate = (int)wf.nSamplesPerSec;
-                    bool isFloat = (wf.wBitsPerSample == 32);
-                    SampleRate = rate;
-
-                    // AUDCLNT_SHAREMODE_SHARED = 0, 40ms buffer (400000 * 100ns)
-                    if (Vt<InitAcDel>(ac, 3)(ac, 0, AUDCLNT_STREAMFLAGS_LOOPBACK, 400000, 0, fmt, IntPtr.Zero) != 0) { Thread.Sleep(400); continue; }
-
-                    Guid gCap = IID_IAudioCaptureClient;
-                    if (Vt<GetSvcDel>(ac, 14)(ac, ref gCap, out cap) != 0 || cap == IntPtr.Zero) { Thread.Sleep(400); continue; }
-                    if (Vt<StartAcDel>(ac, 10)(ac) != 0) { Thread.Sleep(400); continue; }
-                    LoopbackReady = true;
-
-                    while (_running)
+                    IntPtr en = IntPtr.Zero, dev = IntPtr.Zero, ac = IntPtr.Zero, cap = IntPtr.Zero, fmt = IntPtr.Zero;
+                    bool deviceInvalidated = false;
+                    try
                     {
-                        uint pktFrames;
-                        int hrNext = Vt<GetNextPktDel>(cap, 5)(cap, out pktFrames);
-                        if (hrNext == AUDCLNT_E_DEVICE_INVALIDATED) { deviceInvalidated = true; break; }
-                        if (hrNext != 0 || pktFrames == 0)
-                        {
-                            Thread.Sleep(8);
-                            continue;
-                        }
+                        Guid cl = CLSID_MMDeviceEnumerator, ii = IID_IMMDeviceEnumerator;
+                        if (CoCreateInstance(ref cl, IntPtr.Zero, 23, ref ii, out en) != 0 || en == IntPtr.Zero) { Thread.Sleep(400); continue; }
+                        if (Vt<GetDefEpDel>(en, 4)(en, 0, 0, out dev) != 0 || dev == IntPtr.Zero) { Thread.Sleep(400); continue; }
 
-                        while (pktFrames > 0 && _running)
+                        Guid gAc = IID_IAudioClient;
+                        if (Vt<ActivateDel>(dev, 3)(dev, ref gAc, 23, IntPtr.Zero, out ac) != 0 || ac == IntPtr.Zero) { Thread.Sleep(400); continue; }
+                        if (Vt<GetMixFmtDel>(ac, 8)(ac, out fmt) != 0 || fmt == IntPtr.Zero) { Thread.Sleep(400); continue; }
+
+                        WAVEFORMATEX wf = (WAVEFORMATEX)Marshal.PtrToStructure(fmt, typeof(WAVEFORMATEX));
+                        int srcRate = (int)wf.nSamplesPerSec;
+                        int decimate = srcRate > 96000 ? 4 : (srcRate > 65535 ? 2 : 1);
+                        int outRate = srcRate / decimate;
+                        int sampleFmt = DetectSampleFormat(fmt, wf);
+                        int bytesPerFrame = wf.nBlockAlign > 0 ? wf.nBlockAlign : wf.nChannels * Math.Max(1, wf.wBitsPerSample / 8);
+                        SampleRate = outRate;
+                        Array.Clear(pred, 0, pred.Length);
+                        Array.Clear(stepIdx, 0, stepIdx.Length);
+
+                        // AUDCLNT_SHAREMODE_SHARED = 0, tight 15ms buffer (150000 * 100ns) for low-echo Both-mode sync
+                        if (Vt<InitAcDel>(ac, 3)(ac, 0, AUDCLNT_STREAMFLAGS_LOOPBACK, 150000, 0, fmt, IntPtr.Zero) != 0) { Thread.Sleep(400); continue; }
+
+                        Guid gCap = IID_IAudioCaptureClient;
+                        if (Vt<GetSvcDel>(ac, 14)(ac, ref gCap, out cap) != 0 || cap == IntPtr.Zero) { Thread.Sleep(400); continue; }
+                        if (Vt<StartAcDel>(ac, 10)(ac) != 0) { Thread.Sleep(400); continue; }
+                        LoopbackReady = true;
+
+                        while (_running)
                         {
-                            IntPtr pData; uint numFrames, flags; ulong devPos, qpcPos;
-                            int hrBuf = Vt<GetBufDel>(cap, 3)(cap, out pData, out numFrames, out flags, out devPos, out qpcPos);
-                            if (hrBuf == AUDCLNT_E_DEVICE_INVALIDATED) { deviceInvalidated = true; break; }
-                            if (hrBuf != 0) break;
-                            try
+                            uint pktFrames;
+                            int hrNext = Vt<GetNextPktDel>(cap, 5)(cap, out pktFrames);
+                            if (hrNext == AUDCLNT_E_DEVICE_INVALIDATED) { deviceInvalidated = true; break; }
+                            if (hrNext != 0 || pktFrames == 0)
                             {
-                                bool silent = (flags & 0x2) != 0;
-                                if (!silent && numFrames > 0 && _onAudioPacket != null)
+                                Thread.Sleep(2);
+                                continue;
+                            }
+
+                            while (pktFrames > 0 && _running)
+                            {
+                                IntPtr pData; uint numFrames, flags; ulong devPos, qpcPos;
+                                int hrBuf = Vt<GetBufDel>(cap, 3)(cap, out pData, out numFrames, out flags, out devPos, out qpcPos);
+                                if (hrBuf == AUDCLNT_E_DEVICE_INVALIDATED) { deviceInvalidated = true; break; }
+                                if (hrBuf != 0) break;
+                                try
                                 {
-                                    int bytesPerFrame = wf.nChannels * (isFloat ? 4 : 2);
-                                    int offset = 0;
-                                    int totalFrames = (int)numFrames;
-                                    while (offset < totalFrames && _running)
+                                    bool silent = (flags & 0x2) != 0;
+                                    if (!silent && numFrames > 0 && _onAudioPacket != null)
                                     {
-                                        int chunk = Math.Min(2048, totalFrames - offset);
-                                        IntPtr chunkPtr = new IntPtr(pData.ToInt64() + (long)offset * bytesPerFrame);
-                                        byte[] pkt = EncodeImaAdpcmPacket(chunkPtr, chunk, wf.nChannels, isFloat, rate, pred, stepIdx, ++_seq);
-                                        if (pkt != null) _onAudioPacket(_targetSlot, pkt);
-                                        offset += chunk;
+                                        int offset = 0;
+                                        int totalFrames = (int)numFrames;
+                                        int maxChunk = 480 * decimate;
+                                        while (offset < totalFrames && _running)
+                                        {
+                                            int chunk = Math.Min(maxChunk, totalFrames - offset);
+                                            IntPtr chunkPtr = new IntPtr(pData.ToInt64() + (long)offset * bytesPerFrame);
+                                            byte[] pkt = EncodeImaAdpcmPacket(chunkPtr, chunk, wf.nChannels, bytesPerFrame, sampleFmt, decimate, outRate, pred, stepIdx, ++_seq);
+                                            if (pkt != null) _onAudioPacket(_targetSlot, pkt);
+                                            offset += chunk;
+                                        }
                                     }
                                 }
+                                finally
+                                {
+                                    Vt<RelBufDel>(cap, 4)(cap, numFrames);
+                                }
+                                hrNext = Vt<GetNextPktDel>(cap, 5)(cap, out pktFrames);
+                                if (hrNext == AUDCLNT_E_DEVICE_INVALIDATED) { deviceInvalidated = true; break; }
+                                if (hrNext != 0) break;
                             }
-                            finally
-                            {
-                                Vt<RelBufDel>(cap, 4)(cap, numFrames);
-                            }
-                            hrNext = Vt<GetNextPktDel>(cap, 5)(cap, out pktFrames);
-                            if (hrNext == AUDCLNT_E_DEVICE_INVALIDATED) { deviceInvalidated = true; break; }
-                            if (hrNext != 0) break;
+                            if (deviceInvalidated) break;
                         }
-                        if (deviceInvalidated) break;
+                        try { Vt<StopAcDel>(ac, 11)(ac); } catch { }
                     }
-                    try { Vt<StopAcDel>(ac, 11)(ac); } catch { }
-                }
-                catch { }
-                finally
-                {
-                    if (fmt != IntPtr.Zero) CoTaskMemFree(fmt);
-                    SafeRel(ref cap);
-                    SafeRel(ref ac);
-                    SafeRel(ref dev);
-                    SafeRel(ref en);
-                }
+                    catch { }
+                    finally
+                    {
+                        if (fmt != IntPtr.Zero) CoTaskMemFree(fmt);
+                        SafeRel(ref cap);
+                        SafeRel(ref ac);
+                        SafeRel(ref dev);
+                        SafeRel(ref en);
+                    }
 
-                if (_running && deviceInvalidated)
-                {
-                    // Bluetooth headset / speaker hot-swap: brief pause then cleanly re-bind default eRender
-                    Thread.Sleep(300);
+                    if (_running && deviceInvalidated)
+                    {
+                        // Bluetooth headset / speaker hot-swap: brief pause then cleanly re-bind default eRender
+                        Thread.Sleep(300);
+                    }
+                    else if (_running)
+                    {
+                        Thread.Sleep(300);
+                    }
                 }
-                else if (_running)
-                {
-                    Thread.Sleep(300);
-                }
+            }
+            finally
+            {
+                if (timerBoosted) { try { Win32.timeEndPeriod(1); } catch { } }
             }
         }
 
-        // Packet 0x04: [u8=4][u32 seq][u16 rate][u8 ch=2][i16 predL][u8 idxL][i16 predR][u8 idxR][u16 frames][adpcmBytes...]
-        private static unsafe byte[] EncodeImaAdpcmPacket(IntPtr pData, int frames, int srcCh, bool isFloat, int rate, int[] pred, int[] idx, uint seq)
+        private static int DetectSampleFormat(IntPtr fmtPtr, WAVEFORMATEX wf)
         {
-            int n = Math.Min(frames, 2048);
+            if (wf.wFormatTag == 3 && wf.wBitsPerSample == 32) return 1; // IEEE float
+            if (wf.wFormatTag == 0xFFFE && wf.cbSize >= 22)
+            {
+                Guid sub = (Guid)Marshal.PtrToStructure(new IntPtr(fmtPtr.ToInt64() + 24), typeof(Guid));
+                if (sub == SUBTYPE_IEEE_FLOAT && wf.wBitsPerSample == 32) return 1;
+                if (sub == SUBTYPE_PCM)
+                {
+                    if (wf.wBitsPerSample == 32) return 2;
+                    if (wf.wBitsPerSample == 24) return 3;
+                    return 0;
+                }
+            }
+            if (wf.wBitsPerSample == 32) return 2;
+            if (wf.wBitsPerSample == 24) return 3;
+            return 0;
+        }
+
+        // Packet 0x04: [u8=4][u32 seq][u16 rate][u8 ch=2][i16 predL][u8 idxL][i16 predR][u8 idxR][u16 frames][adpcmBytes...]
+        private static unsafe byte[] EncodeImaAdpcmPacket(IntPtr pData, int srcFrames, int srcCh, int bytesPerFrame, int sampleFmt, int decimate, int rate, int[] pred, int[] idx, uint seq)
+        {
+            int n = Math.Min(srcFrames / Math.Max(1, decimate), 2048);
+            if (n <= 0) return null;
             byte[] pkt = new byte[16 + n]; // 1 byte = 2 nibbles (L + R) per stereo frame!
             pkt[0] = 0x04;
             pkt[1] = (byte)(seq & 0xFF); pkt[2] = (byte)((seq >> 8) & 0xFF);
@@ -296,23 +333,36 @@ namespace SecondScreen
             pkt[13] = (byte)idx[1];
             pkt[14] = (byte)(n & 0xFF); pkt[15] = (byte)((n >> 8) & 0xFF);
 
-            float* fp = (float*)pData.ToPointer();
-            short* sp = (short*)pData.ToPointer();
+            byte* bp = (byte*)pData.ToPointer();
 
             for (int i = 0; i < n; i++)
             {
+                byte* framePtr = bp + (long)(i * decimate) * bytesPerFrame;
                 int sL, sR;
-                if (isFloat)
+                if (sampleFmt == 1)
                 {
-                    float fl = fp[i * srcCh];
-                    float fr = srcCh > 1 ? fp[i * srcCh + 1] : fl;
+                    float* fp = (float*)framePtr;
+                    float fl = fp[0];
+                    float fr = srcCh > 1 ? fp[1] : fl;
                     sL = Math.Max(-32768, Math.Min(32767, (int)(fl * 32767f)));
                     sR = Math.Max(-32768, Math.Min(32767, (int)(fr * 32767f)));
                 }
+                else if (sampleFmt == 2)
+                {
+                    int* ip = (int*)framePtr;
+                    sL = ip[0] >> 16;
+                    sR = srcCh > 1 ? (ip[1] >> 16) : sL;
+                }
+                else if (sampleFmt == 3)
+                {
+                    sL = unchecked((sbyte)framePtr[2]) << 8 | framePtr[1];
+                    sR = srcCh > 1 ? (unchecked((sbyte)framePtr[5]) << 8 | framePtr[4]) : sL;
+                }
                 else
                 {
-                    sL = sp[i * srcCh];
-                    sR = srcCh > 1 ? sp[i * srcCh + 1] : sL;
+                    short* sp = (short*)framePtr;
+                    sL = sp[0];
+                    sR = srcCh > 1 ? sp[1] : sL;
                 }
                 int nibL = EncodeNibble(sL, ref pred[0], ref idx[0]);
                 int nibR = EncodeNibble(sR, ref pred[1], ref idx[1]);

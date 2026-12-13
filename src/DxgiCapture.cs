@@ -172,6 +172,8 @@ namespace SecondScreen
         private long _nextDxgiRetryTick = 0;
         private int _lastCursorX = -1, _lastCursorY = -1;
         private bool _lastCursorVisible = false;
+        private bool _dxgiPointerHidden = false;
+        private int _lastWin32CursorX = int.MinValue, _lastWin32CursorY = int.MinValue;
 
         public volatile bool SoftwareFlip180 = false;
         public int Width { get { return _width; } }
@@ -205,6 +207,9 @@ namespace SecondScreen
             _hasValidFrame = false;
             _cpuFrameFresh = false;
             _forceFullNext = true;
+            _dxgiPointerHidden = false;
+            _lastWin32CursorX = int.MinValue;
+            _lastWin32CursorY = int.MinValue;
             _initBlackGuardUntilTick = Stopwatch.GetTimestamp() + (Stopwatch.Frequency * 2);
         }
 
@@ -519,7 +524,7 @@ namespace SecondScreen
             target.Changed = false;
             target.PixelsChanged = false;
             target.CursorChanged = false;
-            target.FullFrame = forceFull || _forceFullNext;
+            target.FullFrame = forceFull || _forceFullNext || (onGpuTexture == null && !_cpuFrameFresh);
             target.Width = _width;
             target.Height = _height;
             target.Stride = _width * 4;
@@ -646,11 +651,17 @@ namespace SecondScreen
             try
             {
                 if (info.LastMouseUpdateTime != 0)
-                    UpdateCursorState(target, info.PointerPosition.Position.X, info.PointerPosition.Position.Y, info.PointerPosition.Visible != 0);
+                {
+                    bool vis = info.PointerPosition.Visible != 0;
+                    _dxgiPointerHidden = !vis;
+                    UpdateCursorState(target, info.PointerPosition.Position.X, info.PointerPosition.Position.Y, vis);
+                }
                 else
+                {
                     UpdateCursorFromWin32(target);
+                }
 
-                bool hasPixelUpdate = (info.LastPresentTime != 0) || target.FullFrame;
+                bool hasPixelUpdate = (info.LastPresentTime != 0) || (info.AccumulatedFrames > 0) || target.FullFrame;
                 if (!hasPixelUpdate)
                 {
                     target.Changed = target.CursorChanged;
@@ -717,7 +728,15 @@ namespace SecondScreen
                                 Win32.DXGI_OUTDUPL_MOVE_RECT* mp = (Win32.DXGI_OUTDUPL_MOVE_RECT*)_dirtyBuf.ToPointer();
                                 for (int i = 0; i < moveCount; i++)
                                 {
-                                    Win32.RECT dr = TransformRawRectToDesktop(mp[i].DestinationRect);
+                                    Win32.RECT dstR = mp[i].DestinationRect;
+                                    Win32.RECT srcRaw = new Win32.RECT(
+                                        mp[i].SourcePoint.X,
+                                        mp[i].SourcePoint.Y,
+                                        mp[i].SourcePoint.X + dstR.Width,
+                                        mp[i].SourcePoint.Y + dstR.Height);
+                                    Win32.RECT sr = TransformRawRectToDesktop(srcRaw);
+                                    if (sr.Width > 0 && sr.Height > 0) target.DirtyRects.Add(sr);
+                                    Win32.RECT dr = TransformRawRectToDesktop(dstR);
                                     if (dr.Width > 0 && dr.Height > 0) target.DirtyRects.Add(dr);
                                 }
                             }
@@ -769,7 +788,7 @@ namespace SecondScreen
                     uint effRot = EffectiveRotation();
                     bool partialCopy = false;
                     int pMinX = 0, pMinY = 0, pMaxX = _width, pMaxY = _height;
-                    if ((effRot == 1 || effRot == 0) && !target.FullFrame && target.DirtyRects.Count > 0 && _texWidth == _width && _texHeight == _height)
+                    if (_cpuFrameFresh && (effRot == 1 || effRot == 0) && !target.FullFrame && target.DirtyRects.Count > 0 && _texWidth == _width && _texHeight == _height)
                     {
                         pMinX = _width; pMinY = _height; pMaxX = 0; pMaxY = 0;
                         for (int i = 0; i < target.DirtyRects.Count; i++)
@@ -1189,7 +1208,22 @@ namespace SecondScreen
             int lx = pt.X - _bounds.Left;
             int ly = pt.Y - _bounds.Top;
             bool inside = (lx >= 0 && ly >= 0 && lx < _width && ly < _height);
-            UpdateCursorState(target, inside ? lx : 0, inside ? ly : 0, inside);
+            bool moved = (pt.X != _lastWin32CursorX || pt.Y != _lastWin32CursorY);
+            _lastWin32CursorX = pt.X;
+            _lastWin32CursorY = pt.Y;
+            if (!inside)
+            {
+                _dxgiPointerHidden = false;
+                UpdateCursorState(target, 0, 0, false);
+                return;
+            }
+            if (_dxgiPointerHidden && !moved)
+            {
+                UpdateCursorState(target, lx, ly, false);
+                return;
+            }
+            if (moved) _dxgiPointerHidden = false;
+            UpdateCursorState(target, lx, ly, true);
         }
 
         private void UpdateCursorState(CapturedFrame target, int x, int y, bool visible)
@@ -1221,6 +1255,7 @@ namespace SecondScreen
             _adapterLuidHigh = 0;
             _deviceHasVideoSupport = false;
             _cpuFrameFresh = false;
+            _dxgiPointerHidden = false;
             SafeRelease(ref _gpuLastTex);
             SafeRelease(ref _staging);
             SafeRelease(ref _dupl);

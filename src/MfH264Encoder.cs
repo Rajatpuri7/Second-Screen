@@ -51,6 +51,9 @@ namespace SecondScreen
         private static readonly Guid CODECAPI_AVEncH264CABACEnable       = new Guid("ee6cad62-d305-4248-a50e-e1b255f7caf8");
         private static readonly Guid CODECAPI_AVEncMPVGOPSize            = new Guid("95f31b26-95a4-41aa-9303-246a7fc6eef1");
         private static readonly Guid CODECAPI_AVEncVideoForceKeyFrame    = new Guid("398c1b98-8353-475a-9ef2-8f265d260345");
+        private static readonly Guid CODECAPI_AVEncCommonMeanBitRate     = new Guid("f7222374-2144-4815-b550-a37f8e12ee52");
+        private static readonly Guid CODECAPI_AVEncCommonMaxBitRate      = new Guid("9651eae4-39b9-4ebf-85ef-d7f444ec7465");
+        private static readonly Guid CODECAPI_AVEncCommonBufferSize      = new Guid("0db96574-b6a4-4c8b-8106-3773de0310cd");
 
         private const int MF_E_TRANSFORM_NEED_MORE_INPUT = unchecked((int)0xC00D6D72);
         private const int MF_E_TRANSFORM_STREAM_CHANGE   = unchecked((int)0xC00D6D61);
@@ -190,6 +193,7 @@ namespace SecondScreen
         private int _pendingInputs = 0;
         private readonly Queue<QueuedPacket> _readyPackets = new Queue<QueuedPacket>(4);
         private int _width, _height, _fps, _nv12Size;
+        private uint _targetBitrateBps = 12000000u;
         private uint _outBufSize;
         private bool _mftProvidesSamples;
         private long _frameIndex;
@@ -495,13 +499,13 @@ namespace SecondScreen
                     {
                         _codecApi = api;
                         _fnCodecSet = Vt<CodecSetValDel>(_codecApi, 9);
-                        ApplyLowLatencyCodecSettings();
+                        ApplyLowLatencyCodecSettings(bitrateMbps);
                     }
 
                     if (ConfigureMft(mft, bitrateMbps))
                     {
                         // Re-apply after media types for MFTs that reset CodecAPI on SetOutputType
-                        ApplyLowLatencyCodecSettings();
+                        ApplyLowLatencyCodecSettings(bitrateMbps);
                         _mft = mft;
                         _fnProcIn = Vt<ProcInDel>(_mft, 24);
                         _fnProcOut = Vt<ProcOutDel>(_mft, 25);
@@ -618,7 +622,7 @@ namespace SecondScreen
             finally { SafeRel(ref inMt); }
         }
 
-        private void ApplyLowLatencyCodecSettings()
+        private void ApplyLowLatencyCodecSettings(int bitrateMbps)
         {
             if (_codecApi == IntPtr.Zero || _fnCodecSet == null) return;
             try
@@ -628,9 +632,34 @@ namespace SecondScreen
                 SetCodecU32(CODECAPI_AVEncMPVDefaultBPictureCount, 0);
                 SetCodecU32(CODECAPI_AVEncCommonQualityVsSpeed, 0);
                 SetCodecU32(CODECAPI_AVEncCommonRateControlMode, 3);
-                SetCodecU32(CODECAPI_AVEncMPVGOPSize, (uint)(_fps * 2));
+                SetCodecU32(CODECAPI_AVEncMPVGOPSize, (uint)_fps);
+                ApplyBitrateSettings((uint)(Math.Max(2, Math.Min(24, bitrateMbps)) * 1000000));
             }
             catch { }
+        }
+
+        private void ApplyBitrateSettings(uint meanBps)
+        {
+            uint clamped = Math.Max(2000000u, Math.Min(24000000u, meanBps));
+            _targetBitrateBps = clamped;
+            if (_codecApi == IntPtr.Zero || _fnCodecSet == null) return;
+            try
+            {
+                uint maxBps = (uint)Math.Min(30000000UL, ((ulong)clamped * 4UL) / 3UL);
+                uint bufBytes = (uint)Math.Max(131072UL, (ulong)clamped / 16UL);
+                SetCodecU32(CODECAPI_AVEncCommonMeanBitRate, clamped);
+                SetCodecU32(CODECAPI_AVEncCommonMaxBitRate, maxBps);
+                SetCodecU32(CODECAPI_AVEncCommonBufferSize, bufBytes);
+            }
+            catch { }
+        }
+
+        public void SetTargetBitrateMbps(double mbps)
+        {
+            long rawBps = (long)Math.Round(mbps * 1000000.0);
+            uint clamped = (uint)Math.Max(2000000L, Math.Min(24000000L, rawBps));
+            if (Math.Abs((long)clamped - (long)_targetBitrateBps) < 400000L) return;
+            ApplyBitrateSettings(clamped);
         }
 
         public void ResetMuxerTimeline()
@@ -782,8 +811,8 @@ namespace SecondScreen
                 if (met == METransformNeedInput)
                 {
                     _pendingInputs++;
-                    // Give hardware a tiny 2ms window for HaveOutput before returning null for 1-frame-pipelined encoders
-                    long shortEnd = Math.Min(deadline, Stopwatch.GetTimestamp() + (Stopwatch.Frequency * 2L) / 1000L);
+                    // Give hardware up to 12ms for HaveOutput so ~5ms QSV completes synchronously without frame drops
+                    long shortEnd = Math.Min(deadline, Stopwatch.GetTimestamp() + (Stopwatch.Frequency * 12L) / 1000L);
                     uint m2;
                     while (TryPollEventUntil(shortEnd, out m2))
                     {
@@ -794,6 +823,37 @@ namespace SecondScreen
                         }
                     }
                     break;
+                }
+            }
+            return DequeueReady(out isKeyFrame, out newInitSegment);
+        }
+
+        public byte[] TryDrainPendingOutput(byte pktType, uint fid, long tsMs, bool wantFmp4, out bool isKeyFrame, out byte[] newInitSegment)
+        {
+            isKeyFrame = false;
+            newInitSegment = null;
+            if (_readyPackets.Count > 0)
+            {
+                return DequeueReady(out isKeyFrame, out newInitSegment);
+            }
+            if (_mft == IntPtr.Zero || !_isAsyncMft || _eventGen == IntPtr.Zero || _fnGetEvent == null)
+            {
+                return null;
+            }
+            long shortEnd = Stopwatch.GetTimestamp() + (Stopwatch.Frequency * 4L) / 1000L;
+            uint met;
+            while (TryPollEventUntil(shortEnd, out met))
+            {
+                if (met == METransformNeedInput)
+                {
+                    _pendingInputs++;
+                }
+                else if (met == METransformHaveOutput)
+                {
+                    byte[] res = PullOneOutputPacket(pktType, fid, tsMs, wantFmp4, ref isKeyFrame, out newInitSegment);
+                    DrainNonBlockingEvents(pktType, fid, tsMs, wantFmp4);
+                    if (res != null) return res;
+                    return DequeueReady(out isKeyFrame, out newInitSegment);
                 }
             }
             return DequeueReady(out isKeyFrame, out newInitSegment);
@@ -1057,6 +1117,7 @@ namespace SecondScreen
         private uint _seqNum = 1;
         private ulong _decodeTime = 0;
         private bool _awaitingKeyFrame = true;
+        private long _lastFrameTick = 0;
         private byte[] _sps, _pps;
         private readonly int[] _nalStarts = new int[32];
         private readonly int[] _nalLens = new int[32];
@@ -1076,6 +1137,7 @@ namespace SecondScreen
             _seqNum = 1;
             _decodeTime = 0;
             _awaitingKeyFrame = true;
+            _lastFrameTick = 0;
         }
 
         public unsafe byte[] MuxPointerToPacket(byte* src, int len, byte pktType, uint fid, long tsMs, bool wantFmp4, ref bool isKeyFrame, out byte[] newInitSegment)
@@ -1140,6 +1202,16 @@ namespace SecondScreen
                 _awaitingKeyFrame = false;
             }
 
+            long nowTick = Stopwatch.GetTimestamp();
+            uint dur = _frameDur;
+            if (_lastFrameTick != 0 && !isKeyFrame)
+            {
+                long elapsed90k = ((nowTick - _lastFrameTick) * (long)_timescale) / Stopwatch.Frequency;
+                if (elapsed90k >= 1000L && elapsed90k <= 7650L)
+                    dur = (uint)elapsed90k;
+            }
+            _lastFrameTick = nowTick;
+
             // Single-allocation [14-byte wire header][100-byte moof][8-byte mdat hdr][AVCC payload]
             const int MoofLen = 100;
             const int Fmp4Hdr = 108;
@@ -1161,7 +1233,7 @@ namespace SecondScreen
             pkt[o + 78] = 0x07; pkt[o + 79] = 0x01;
             WriteU32BE(pkt, o + 80, 1);
             WriteU32BE(pkt, o + 84, Fmp4Hdr);
-            WriteU32BE(pkt, o + 88, _frameDur);
+            WriteU32BE(pkt, o + 88, dur);
             WriteU32BE(pkt, o + 92, (uint)mdatPayloadLen);
             WriteU32BE(pkt, o + 96, isKeyFrame ? 0x02000000u : 0x01010000u);
             WriteU32BE(pkt, o + 100, (uint)(8 + mdatPayloadLen));
@@ -1176,7 +1248,7 @@ namespace SecondScreen
                 pos += 4 + nl;
             }
 
-            _decodeTime += _frameDur;
+            _decodeTime += dur;
             return pkt;
         }
 
