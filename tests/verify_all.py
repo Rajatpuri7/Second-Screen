@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """
 Second Screen — Exhaustive Fault-Tolerant End-to-End Verification Suite
 Real Chromium (msedge.exe CDP) + Plain-HTTP LAN (isSecureContext === false) +
@@ -72,7 +73,7 @@ def parse_shot_dir():
     env_dir = os.environ.get("SECONDSCREEN_SHOT_DIR", "").strip()
     if env_dir:
         return env_dir
-    return os.path.join(ROOT, "docs", "screenshots")
+    return os.path.join(tempfile.gettempdir(), "secondscreen_verify_shots")
 
 
 SHOT_DIR = parse_shot_dir()
@@ -591,11 +592,11 @@ def list_matching_processes():
 
 
 def snapshot_personal_firewall_rules():
-    """Read-only snapshot of personal firewall rules covering 47984-48010, 48045-48075, 51820 (SEC-T18)."""
+    """Read-only snapshot of non-Second-Screen Windows Firewall rules to ensure non-interference."""
     ps = (
         "$k = 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\FirewallRules'; "
         "$props = (Get-ItemProperty $k).PSObject.Properties | Where-Object { "
-        "$_.Value -is [string] -and ($_.Value -match '47984|48010|48045|48075|51820') } | "
+        "$_.Value -is [string] -and ($_.Value -notmatch 'Name=Second Screen') } | "
         "Sort-Object Name | ForEach-Object { $_.Name + '=' + $_.Value }; "
         "$props -join \"`n\""
     )

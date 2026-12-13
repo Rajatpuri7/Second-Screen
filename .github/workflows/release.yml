@@ -11,20 +11,29 @@ on:
         required: true
         type: string
 
-permissions:
-  contents: write
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
 
 jobs:
   release-win64:
     name: Build, Verify & Publish GitHub Release
     runs-on: windows-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Resolve release tag
         id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
         shell: pwsh
         run: |
-          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $tag = if ($env:EVENT_NAME -eq "workflow_dispatch") { $env:INPUT_TAG } else { $env:REF_NAME }
           if ($tag -notmatch '^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
             throw "Release tag must follow SemVer (e.g., v1.0.0), got: $tag"
           }
@@ -32,7 +41,7 @@ jobs:
           "version=$($tag.TrimStart('v'))" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Checkout tag
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: ${{ steps.meta.outputs.tag }}
 
@@ -48,24 +57,32 @@ jobs:
           }
 
       - name: Deterministic 2-pass build & release packaging
+        id: build
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
         shell: pwsh
         run: |
-          $tag = "${{ steps.meta.outputs.tag }}"
+          $tag = $env:RELEASE_TAG
           powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 -SkipZip
+          if ($LASTEXITCODE -ne 0) { throw "Pass 1 build.ps1 failed with exit code $LASTEXITCODE" }
           $h1 = (Get-FileHash "bin\SecondScreen.exe" -Algorithm SHA256).Hash.ToLower()
           Remove-Item "bin\SecondScreen.exe" -Force
           powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 -BuildInstaller -ReleaseTag $tag
+          if ($LASTEXITCODE -ne 0) { throw "Pass 2 build.ps1 failed with exit code $LASTEXITCODE" }
           $h2 = (Get-FileHash "bin\SecondScreen.exe" -Algorithm SHA256).Hash.ToLower()
           if ($h1 -ne $h2) {
             throw "Deterministic build check FAILED: $h1 != $h2"
           }
+          "exe_sha256=$h2" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Write-Host "Verified deterministic SecondScreen.exe SHA-256: $h2"
           Get-Content "dist\SHA256SUMS.txt"
 
       - name: Clean-room verification of release Portable ZIP & Setup Installer
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
         shell: pwsh
         run: |
-          $tag = "${{ steps.meta.outputs.tag }}"
+          $tag = $env:RELEASE_TAG
           $zipPath = "dist\SecondScreen-$tag-win64-portable.zip"
           $setupPath = "dist\SecondScreen-$tag-win64-setup.exe"
 
@@ -73,17 +90,40 @@ jobs:
           $iso = Join-Path $env:TEMP "ss_rel_portable"
           if (Test-Path $iso) { Remove-Item $iso -Recurse -Force }
           Expand-Archive -Path $zipPath -DestinationPath $iso -Force
+          foreach ($req in @("SecondScreen.exe","Start-SecondScreen.cmd","Launch-SecondScreen.ps1","LICENSE","NOTICE","SECURITY.md","USER_GUIDE.md","driver\SudoVDA.dll","driver\nefconc.exe","driver\install-driver.cmd","driver\uninstall-driver.cmd")) {
+            if (-not (Test-Path (Join-Path $iso $req))) {
+              throw "Missing required portable release file: $req"
+            }
+          }
+
           $oldPath = $env:PATH
+          $stPath = "$env:TEMP\secondscreen_selftest.txt"
           try {
             $env:PATH = "C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0"
+            Remove-Item $stPath -Force -ErrorAction SilentlyContinue
             $p1 = Start-Process -FilePath (Join-Path $iso "SecondScreen.exe") -ArgumentList "--self-test" -WorkingDirectory $iso -Wait -PassThru
-            $r1 = Get-Content "$env:TEMP\secondscreen_selftest.txt" -Raw
+            if (-not (Test-Path $stPath)) { throw "Release portable EXE self-test did not write output file" }
+            $r1 = Get-Content $stPath -Raw
             if ($p1.ExitCode -ne 0 -or $r1 -notmatch "status=PASS" -or $r1 -notmatch "structs=OK") {
               throw "Release portable EXE self-test failed: $r1"
             }
+
             $r2 = & "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File (Join-Path $iso "Launch-SecondScreen.ps1") --self-test
-            if ($LASTEXITCODE -ne 0 -or ($r2 -join "`n") -notmatch "status=PASS") {
+            if ($LASTEXITCODE -ne 0 -or ($r2 -join "`n") -notmatch "status=PASS" -or ($r2 -join "`n") -notmatch "structs=OK") {
               throw "Release portable SAC launcher self-test failed: $r2"
+            }
+
+            $solo = Join-Path $env:TEMP "ss_rel_solo_exe"
+            if (Test-Path $solo) { Remove-Item $solo -Recurse -Force }
+            New-Item -ItemType Directory -Force -Path $solo | Out-Null
+            Copy-Item (Join-Path $iso "SecondScreen.exe") (Join-Path $solo "SecondScreen.exe") -Force
+            Remove-Item $stPath -Force -ErrorAction SilentlyContinue
+            $pSolo = Start-Process -FilePath (Join-Path $solo "SecondScreen.exe") -ArgumentList "--self-test" -WorkingDirectory $solo -Wait -PassThru
+            if (-not (Test-Path $stPath)) { throw "Solo release EXE self-test did not write output file" }
+            $rSolo = Get-Content $stPath -Raw
+            Remove-Item $solo -Recurse -Force -ErrorAction SilentlyContinue
+            if ($pSolo.ExitCode -ne 0 -or $rSolo -notmatch "status=PASS" -or $rSolo -notmatch "host_bytes=[1-9]\d*" -or $rSolo -notmatch "client_bytes=[1-9]\d*") {
+              throw "Solo embedded-resource release EXE self-test failed: $rSolo"
             }
           } finally {
             $env:PATH = $oldPath
@@ -95,11 +135,18 @@ jobs:
           if (Test-Path $instDir) { Remove-Item $instDir -Recurse -Force }
           $pi = Start-Process -FilePath $setupPath -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=`"$instDir`"" -Wait -PassThru
           if ($pi.ExitCode -ne 0) { throw "Release installer failed: $($pi.ExitCode)" }
+          foreach ($req in @("SecondScreen.exe","Start-SecondScreen.cmd","Launch-SecondScreen.ps1","LICENSE","NOTICE","SECURITY.md","USER_GUIDE.md","driver\SudoVDA.dll","unins000.exe")) {
+            if (-not (Test-Path (Join-Path $instDir $req))) {
+              throw "Missing installed release file: $req"
+            }
+          }
           $oldPath = $env:PATH
           try {
             $env:PATH = "C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0"
+            Remove-Item $stPath -Force -ErrorAction SilentlyContinue
             $ps = Start-Process -FilePath (Join-Path $instDir "SecondScreen.exe") -ArgumentList "--self-test" -WorkingDirectory $instDir -Wait -PassThru
-            $rs = Get-Content "$env:TEMP\secondscreen_selftest.txt" -Raw
+            if (-not (Test-Path $stPath)) { throw "Installed release EXE self-test did not write output file" }
+            $rs = Get-Content $stPath -Raw
             if ($ps.ExitCode -ne 0 -or $rs -notmatch "status=PASS" -or $rs -notmatch "structs=OK") {
               throw "Installed release EXE self-test failed: $rs"
             }
@@ -108,8 +155,12 @@ jobs:
           }
           $pu = Start-Process -FilePath (Join-Path $instDir "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
           if ($pu.ExitCode -ne 0) { throw "Release uninstaller failed: $($pu.ExitCode)" }
-          Start-Sleep -Seconds 2
-          if (Test-Path (Join-Path $instDir "SecondScreen.exe")) {
+          $gone = $false
+          for ($i = 0; $i -lt 20; $i++) {
+            if (-not (Test-Path (Join-Path $instDir "SecondScreen.exe"))) { $gone = $true; break }
+            Start-Sleep -Milliseconds 500
+          }
+          if (-not $gone) {
             throw "Release uninstaller left SecondScreen.exe behind!"
           }
 
@@ -117,39 +168,65 @@ jobs:
           python -B tests\verify_all.py --qr-only
 
       - name: Verify SHA256SUMS.txt matches release files
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
         shell: pwsh
         run: |
+          $tag = $env:RELEASE_TAG
+          $expectedFiles = @(
+            "SecondScreen-$tag-win64-portable.zip",
+            "SecondScreen-$tag-win64-setup.exe"
+          )
           $lines = Get-Content "dist\SHA256SUMS.txt" | Where-Object { $_.Trim() -ne "" }
+          if ($lines.Count -ne 2) {
+            throw "Expected exactly 2 entries in dist\SHA256SUMS.txt, got $($lines.Count)"
+          }
+          $seen = @()
           foreach ($line in $lines) {
             $parts = $line -split '\s+', 2
             $expected = $parts[0].ToLower()
-            $file = Join-Path "dist" $parts[1]
+            $name = $parts[1]
+            $file = Join-Path "dist" $name
+            if (-not (Test-Path $file)) { throw "Release asset missing for checksum entry: $name" }
             $actual = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
             if ($actual -ne $expected) {
-              throw "Checksum mismatch for $($parts[1]): $actual != $expected"
+              throw "Checksum mismatch for ${name}: $actual != $expected"
             }
-            Write-Host "SHA-256 OK: $($parts[1]) -> $actual"
+            $seen += $name
+            Write-Host "SHA-256 OK: $name -> $actual"
+          }
+          foreach ($reqName in $expectedFiles) {
+            if ($seen -notcontains $reqName) {
+              throw "dist\SHA256SUMS.txt missing expected entry: $reqName"
+            }
           }
 
       - name: Generate release notes
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          RELEASE_VER: ${{ steps.meta.outputs.version }}
+          EXE_SHA256: ${{ steps.build.outputs.exe_sha256 }}
         shell: pwsh
         run: |
-          $tag = "${{ steps.meta.outputs.tag }}"
-          $ver = "${{ steps.meta.outputs.version }}"
+          $tag = $env:RELEASE_TAG
+          $ver = $env:RELEASE_VER
+          $exeHash = $env:EXE_SHA256
           $sums = (Get-Content "dist\SHA256SUMS.txt" -Raw).Trim()
           $changelog = Get-Content "CHANGELOG.md" -Raw
-          $section = ""
-          $pattern = "(?ms)^## \[$([regex]::Escape($ver))\][^\r\n]*\r?\n(.*?)(?=^## \[|\z)"
+          $pattern = "(?ms)^## \[$([regex]::Escape($ver))\][^\r\n]*\r?\n(.*?)(?=^## \[|^\[|\z)"
           $m = [regex]::Match($changelog, $pattern)
-          if ($m.Success) { $section = $m.Groups[1].Value.Trim() }
+          $section = if ($m.Success) { $m.Groups[1].Value.Trim() } else { "" }
+          if ([string]::IsNullOrWhiteSpace($section)) {
+            throw "CHANGELOG.md section for version [$ver] is missing or empty."
+          }
 
           $lines = @(
             "## Downloads (Windows 10 / 11 64-bit)",
             "",
             "- **Windows Installer (``SecondScreen-$tag-win64-setup.exe``)** — Standard per-user installer with Start Menu shortcut and Windows uninstaller (no administrator prompt needed to install). Recommended for standard Windows 10/11 PCs.",
-            "- **Portable ZIP (``SecondScreen-$tag-win64-portable.zip``)** — Under 1 MB self-contained archive. Unzip and double-click ``SecondScreen.exe``, or double-click ``Start-SecondScreen.cmd`` if Windows 11 Smart App Control is enabled.",
+            "- **Portable ZIP (``SecondScreen-$tag-win64-portable.zip``)** — Under 1 MB self-contained archive. Unzip and double-click ``SecondScreen.exe`` (or right-click the ``.zip`` -> **Properties -> Unblock** before extracting, then run ``Start-SecondScreen.cmd`` if Windows 11 Smart App Control is enabled).",
             "",
-            "> **Note on unsigned open-source releases:** Because these binaries are not EV code-signed, Windows SmartScreen may prompt *Windows protected your PC* on first launch (*More info -> Run anyway*). On Windows 11 PCs with **Smart App Control** enabled, download the **Portable ZIP** and launch via ``Start-SecondScreen.cmd``.",
+            "> **Note on unsigned open-source releases:** Because these binaries are not EV code-signed, Windows SmartScreen may prompt *Windows protected your PC* on first launch (*More info -> Run anyway*). On Windows 11 PCs with **Smart App Control** enabled, unblock the **Portable ZIP** before extracting and launch via ``Start-SecondScreen.cmd``.",
             "",
             "---",
             "",
@@ -163,23 +240,40 @@ jobs:
             "",
             '```text',
             $sums,
-            '```'
+            '```',
+            "",
+            "Deterministic standalone binary ``SecondScreen.exe`` (from ``build.ps1`` / inside the Portable ZIP and Installer): ``$exeHash``"
           )
-          [System.IO.File]::WriteAllText("dist\RELEASE_NOTES.md", (($lines -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding($false)))
+          $notesPath = Join-Path $PWD "dist\RELEASE_NOTES.md"
+          [System.IO.File]::WriteAllText($notesPath, (($lines -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding($false)))
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
         shell: pwsh
         run: |
-          $tag = "${{ steps.meta.outputs.tag }}"
+          $tag = $env:RELEASE_TAG
           $zipPath = "dist\SecondScreen-$tag-win64-portable.zip"
           $setupPath = "dist\SecondScreen-$tag-win64-setup.exe"
           $sumsPath = "dist\SHA256SUMS.txt"
-          $existing = gh release view $tag 2>$null
+          $notesPath = Join-Path $PWD "dist\RELEASE_NOTES.md"
+          $isPre = $tag -match '-'
+          gh release view $tag 2>$null | Out-Null
           if ($LASTEXITCODE -eq 0) {
-            gh release edit $tag --title "Second Screen $tag" --notes-file "dist\RELEASE_NOTES.md"
+            if ($isPre) {
+              gh release edit $tag --title "Second Screen $tag" --notes-file $notesPath --prerelease
+            } else {
+              gh release edit $tag --title "Second Screen $tag" --notes-file $notesPath --prerelease=false
+            }
+            if ($LASTEXITCODE -ne 0) { throw "gh release edit failed with exit code $LASTEXITCODE" }
             gh release upload $tag $setupPath $zipPath $sumsPath --clobber
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload failed with exit code $LASTEXITCODE" }
           } else {
-            gh release create $tag $setupPath $zipPath $sumsPath --title "Second Screen $tag" --notes-file "dist\RELEASE_NOTES.md"
+            if ($isPre) {
+              gh release create $tag $setupPath $zipPath $sumsPath --title "Second Screen $tag" --notes-file $notesPath --prerelease
+            } else {
+              gh release create $tag $setupPath $zipPath $sumsPath --title "Second Screen $tag" --notes-file $notesPath
+            }
+            if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE" }
           }

@@ -1,9 +1,10 @@
+# SPDX-License-Identifier: MIT
 <#
 .SYNOPSIS
   Zero-dependency portable build script for Second Screen.
   Uses Windows's built-in .NET Framework 4.8 C# compiler (csc.exe) - no Visual Studio or SDK required.
-  Places the standalone binary in bin\SecondScreen.exe and creates a Smart-App-Control-safe
-  high-DPI "Start Second Screen.lnk" shortcut at the root so double-clicking works on 100% of Windows 10/11 PCs.
+  Places the standalone binary in bin\SecondScreen.exe and optionally builds the Portable ZIP,
+  Windows Setup Installer, and SHA256SUMS.txt under dist\.
 #>
 param(
     [switch]$SkipZip,
@@ -13,10 +14,28 @@ param(
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Csc  = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+$Csc  = Join-Path $env:SystemRoot "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if (-not (Test-Path $Csc)) {
     throw "Built-in .NET Framework 64-bit csc.exe not found at $Csc"
 }
+
+$asmInfoPath = Join-Path $Root "src\AssemblyInfo.cs"
+$asmVer = "1.0.0"
+if (Test-Path $asmInfoPath) {
+    $mVer = [regex]::Match((Get-Content $asmInfoPath -Raw), 'AssemblyInformationalVersion\("([^"]+)"\)')
+    if ($mVer.Success) { $asmVer = $mVer.Groups[1].Value }
+}
+
+if (-not [string]::IsNullOrWhiteSpace($ReleaseTag)) {
+    $tagVer = $ReleaseTag.TrimStart('v')
+    if ($tagVer -ne $asmVer) {
+        throw "ReleaseTag '$ReleaseTag' does not match src\AssemblyInfo.cs AssemblyInformationalVersion ('$asmVer')."
+    }
+}
+
+$verNum = if (-not [string]::IsNullOrWhiteSpace($ReleaseTag)) { $ReleaseTag.TrimStart('v') } else { $asmVer }
+$baseSemVer = ($verNum -split '-', 2)[0]
+$numericVer = "$baseSemVer.0"
 
 $BinDir = Join-Path $Root "bin"
 New-Item -ItemType Directory -Force -Path $BinDir | Out-Null
@@ -31,14 +50,19 @@ $IcoPath = Join-Path $Root "ui\secondscreen.ico"
 if (-not (Test-Path $IcoPath)) {
     Write-Host "[Second Screen] Generating icons..."
     python -B (Join-Path $Root "ui\generate_icons.py")
+    if ($LASTEXITCODE -ne 0) {
+        throw "Icon generation failed with exit code $LASTEXITCODE"
+    }
 }
 
-$Sources = Get-ChildItem -Path (Join-Path $Root "src") -Filter "*.cs" | Sort-Object Name | ForEach-Object { $_.FullName }
+$Sources = @(Get-ChildItem -Path (Join-Path $Root "src") -Filter "*.cs" | ForEach-Object { $_.FullName })
+[Array]::Sort($Sources, [StringComparer]::Ordinal)
 
 $ArgsList = @(
     "/nologo",
     "/target:winexe",
     "/platform:x64",
+    "/highentropyva+",
     "/optimize+",
     "/unsafe",
     "/warn:4",
@@ -67,11 +91,13 @@ if ($LASTEXITCODE -ne 0) {
 # Legacy .NET 4.8 csc.exe embeds wall-clock PE TimeDateStamp and a random CLR MVID GUID (in #GUID and
 # <PrivateImplementationDetails>{MVID} in #Strings). Derive both deterministically from SHA-256 of inputs.
 function Normalize-DeterministicPe([string]$ExePath, [string[]]$InputFiles) {
+    $sortedInputs = [string[]]$InputFiles.Clone()
+    [Array]::Sort($sortedInputs, [StringComparer]::Ordinal)
     $sha = [System.Security.Cryptography.SHA256]::Create()
     try {
         $ms = New-Object System.IO.MemoryStream
         try {
-            foreach ($f in ($InputFiles | Sort-Object)) {
+            foreach ($f in $sortedInputs) {
                 $nameBytes = [System.Text.Encoding]::UTF8.GetBytes((Split-Path -Leaf $f) + "`n")
                 $ms.Write($nameBytes, 0, $nameBytes.Length)
                 $fb = [System.IO.File]::ReadAllBytes($f)
@@ -191,8 +217,12 @@ $InputAssets = @(
 ) + $Sources
 Normalize-DeterministicPe $OutExe $InputAssets
 
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+$exeHash = (Get-FileHash $OutExe -Algorithm SHA256).Hash.ToLower()
+[System.IO.File]::WriteAllText((Join-Path $BinDir "SecondScreen.exe.sha256"), "$exeHash  SecondScreen.exe`n", $utf8NoBom)
+
 $exeSize = (Get-Item $OutExe).Length
-Write-Host ("[Second Screen] Built deterministic bin\SecondScreen.exe: {0:N0} bytes ({1:N2} KB)" -f $exeSize, ($exeSize / 1KB))
+Write-Host ("[Second Screen] Built deterministic bin\SecondScreen.exe: {0:N0} bytes ({1:N2} KB) SHA-256: {2}" -f $exeSize, ($exeSize / 1KB), $exeHash)
 
 # Create Smart-App-Control-safe Windows shortcut "Start Second Screen.lnk" at root with crisp high-DPI icon
 try {
@@ -211,6 +241,8 @@ try {
     Write-Warning "Could not create shortcut: $($_.Exception.Message)"
 }
 
+$sumEntries = @()
+
 if (-not $SkipZip) {
     New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
     if (Test-Path $StageDir) { Remove-Item $StageDir -Recurse -Force }
@@ -226,7 +258,7 @@ if (-not $SkipZip) {
         Copy-Item (Join-Path $Root "ui\$u") (Join-Path $StageDir "ui\$u") -Force
     }
     Copy-Item (Join-Path $Root "driver") (Join-Path $StageDir "driver") -Recurse -Force
-    foreach ($doc in @("LICENSE","NOTICE","USER_GUIDE.md")) {
+    foreach ($doc in @("LICENSE","NOTICE","SECURITY.md","USER_GUIDE.md")) {
         $dp = Join-Path $Root $doc
         if (Test-Path $dp) { Copy-Item $dp (Join-Path $StageDir $doc) -Force }
     }
@@ -241,56 +273,43 @@ if (-not $SkipZip) {
         throw "Portable ZIP exceeded 10 MB ceiling!"
     }
 
-    $sumEntries = @()
-    $exeHash = (Get-FileHash $OutExe -Algorithm SHA256).Hash.ToLower()
     $zipHash = (Get-FileHash $ZipPath -Algorithm SHA256).Hash.ToLower()
-
     if (-not [string]::IsNullOrWhiteSpace($ReleaseTag)) {
-        $verNum = $ReleaseTag.TrimStart('v')
         $versionedZipName = "SecondScreen-$ReleaseTag-win64-portable.zip"
         $versionedZipPath = Join-Path $DistDir $versionedZipName
         Copy-Item $ZipPath $versionedZipPath -Force
         $sumEntries += "$zipHash  $versionedZipName"
     } else {
-        $sumEntries += "$exeHash  SecondScreen.exe"
         $sumEntries += "$zipHash  SecondScreen-Portable-win64.zip"
     }
+}
 
-    if ($BuildInstaller) {
-        $iscc = @(
-            (Get-Command "iscc" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -ErrorAction SilentlyContinue),
-            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
-            "C:\Program Files\Inno Setup 6\ISCC.exe"
-        ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+if ($BuildInstaller) {
+    New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
+    $iscc = @(
+        (Get-Command "iscc" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -ErrorAction SilentlyContinue),
+        "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+        "C:\Program Files\Inno Setup 6\ISCC.exe"
+    ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 
-        if (-not $iscc) {
-            throw "Inno Setup compiler (ISCC.exe) not found. Install Inno Setup 6 to build the Windows installer."
-        }
-
-        $verNum = "1.0.0"
-        if (-not [string]::IsNullOrWhiteSpace($ReleaseTag)) {
-            $verNum = $ReleaseTag.TrimStart('v')
-        } else {
-            $asmInfo = Join-Path $Root "src\AssemblyInfo.cs"
-            if (Test-Path $asmInfo) {
-                $mVer = [regex]::Match((Get-Content $asmInfo -Raw), 'AssemblyInformationalVersion\("([^"]+)"\)')
-                if ($mVer.Success) { $verNum = $mVer.Groups[1].Value }
-            }
-        }
-        $setupBase = if (-not [string]::IsNullOrWhiteSpace($ReleaseTag)) { "SecondScreen-$ReleaseTag-win64-setup" } else { "SecondScreen-v$verNum-win64-setup" }
-        $issPath = Join-Path $Root "packaging\SecondScreen.iss"
-        Write-Host "[Second Screen] Building Windows Installer ($setupBase.exe) with Inno Setup..."
-        & $iscc "/Q" "/DMyAppVersion=$verNum" "/DMyOutputBaseFilename=$setupBase" $issPath
-        if ($LASTEXITCODE -ne 0) {
-            throw "Inno Setup compilation failed with exit code $LASTEXITCODE"
-        }
-        $setupPath = Join-Path $DistDir "$setupBase.exe"
-        $setupSize = (Get-Item $setupPath).Length
-        $setupHash = (Get-FileHash $setupPath -Algorithm SHA256).Hash.ToLower()
-        Write-Host ("[Second Screen] Windows Installer: {0:N0} bytes ({1:N2} MB)" -f $setupSize, ($setupSize / 1MB))
-        $sumEntries += "$setupHash  $setupBase.exe"
+    if (-not $iscc) {
+        throw "Inno Setup compiler (ISCC.exe) not found. Install Inno Setup 6 to build the Windows installer."
     }
 
-    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    $setupBase = if (-not [string]::IsNullOrWhiteSpace($ReleaseTag)) { "SecondScreen-$ReleaseTag-win64-setup" } else { "SecondScreen-v$verNum-win64-setup" }
+    $issPath = Join-Path $Root "packaging\SecondScreen.iss"
+    Write-Host "[Second Screen] Building Windows Installer ($setupBase.exe) with Inno Setup..."
+    & $iscc "/Q" "/DMyAppVersion=$verNum" "/DMyAppNumericVersion=$numericVer" "/DMyOutputBaseFilename=$setupBase" $issPath
+    if ($LASTEXITCODE -ne 0) {
+        throw "Inno Setup compilation failed with exit code $LASTEXITCODE"
+    }
+    $setupPath = Join-Path $DistDir "$setupBase.exe"
+    $setupSize = (Get-Item $setupPath).Length
+    $setupHash = (Get-FileHash $setupPath -Algorithm SHA256).Hash.ToLower()
+    Write-Host ("[Second Screen] Windows Installer: {0:N0} bytes ({1:N2} MB)" -f $setupSize, ($setupSize / 1MB))
+    $sumEntries += "$setupHash  $setupBase.exe"
+}
+
+if ($sumEntries.Count -gt 0) {
     [System.IO.File]::WriteAllText((Join-Path $DistDir "SHA256SUMS.txt"), (($sumEntries -join "`n") + "`n"), $utf8NoBom)
 }

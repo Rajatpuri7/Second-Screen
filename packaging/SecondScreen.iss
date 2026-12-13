@@ -5,25 +5,32 @@
   #define MyAppVersion "1.0.0"
 #endif
 
+#ifndef MyAppNumericVersion
+  #define MyAppNumericVersion "1.0.0.0"
+#endif
+
 #ifndef MyOutputBaseFilename
   #define MyOutputBaseFilename "SecondScreen-v" + MyAppVersion + "-win64-setup"
 #endif
 
 [Setup]
-AppId={{7E8C2B9A-6D41-4F3B-9E12-5EC0D5C8EE01}}
+AppId={{7E8C2B9A-6D41-4F3B-9E12-5EC0D5C8EE01}
 AppName=Second Screen
 AppVersion={#MyAppVersion}
 AppVerName=Second Screen {#MyAppVersion}
 AppPublisher=Second Screen Contributors
-AppPublisherURL=https://github.com/Rajatpuri7/second-screen
-AppSupportURL=https://github.com/Rajatpuri7/second-screen/issues
-AppUpdatesURL=https://github.com/Rajatpuri7/second-screen/releases
+AppPublisherURL=https://github.com/Rajatpuri7/Second-Screen
+AppSupportURL=https://github.com/Rajatpuri7/Second-Screen/issues
+AppUpdatesURL=https://github.com/Rajatpuri7/Second-Screen/releases
+VersionInfoVersion={#MyAppNumericVersion}
+VersionInfoTextVersion={#MyAppVersion}
+VersionInfoCopyright=Copyright (c) 2026 Second Screen Contributors
 DefaultDirName={autopf}\Second Screen
 DefaultGroupName=Second Screen
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed=x64os
+ArchitecturesInstallIn64BitMode=x64os
 LicenseFile=..\LICENSE
 OutputDir=..\dist
 OutputBaseFilename={#MyOutputBaseFilename}
@@ -48,6 +55,7 @@ Source: "..\Start-SecondScreen.cmd"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\Launch-SecondScreen.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\NOTICE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\SECURITY.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\USER_GUIDE.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\driver\SudoVDA.dll"; DestDir: "{app}\driver"; Flags: ignoreversion
 Source: "..\driver\SudoVDA.inf"; DestDir: "{app}\driver"; Flags: ignoreversion
