@@ -557,6 +557,26 @@ def get_cursor_pos():
     return pt.x, pt.y
 
 
+def get_desktop_icon_spacing():
+    u32 = ctypes.windll.user32
+    found = [0]
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def cb(h, _):
+        dv = u32.FindWindowExW(h, 0, "SHELLDLL_DefView", None)
+        if dv:
+            lv = u32.FindWindowExW(dv, 0, "SysListView32", None)
+            if lv:
+                found[0] = lv
+                return False
+        return True
+
+    u32.EnumWindows(cb, 0)
+    if not found[0]:
+        return -1
+    return int(u32.SendMessageW(found[0], 0x1033, 0, 0))
+
+
 def port_open(p, host="127.0.0.1"):
     try:
         with socket.create_connection((host, p), 0.25):
@@ -1072,12 +1092,15 @@ class EdgeCdpSession:
                 probe.width = 64; probe.height = 36;
                 const pctx = probe.getContext('2d', {willReadFrequently: true});
                 let drawn = false;
-                if (vidVis && vid.readyState >= 2 && vid.videoWidth > 0) {
+                if (vidVis && !cvVis && vid.readyState >= 2 && vid.videoWidth > 0) {
                     pctx.drawImage(vid, 0, 0, 64, 36);
                     surface = 'video'; sw = vid.videoWidth; sh = vid.videoHeight; drawn = true;
                 } else if (cvVis && cv.width > 0 && cv.height > 0) {
                     pctx.drawImage(cv, 0, 0, 64, 36);
                     surface = 'canvas'; sw = cv.width; sh = cv.height; drawn = true;
+                } else if (vidVis && vid.readyState >= 2 && vid.videoWidth > 0) {
+                    pctx.drawImage(vid, 0, 0, 64, 36);
+                    surface = 'video-occluded'; sw = vid.videoWidth; sh = vid.videoHeight; drawn = true;
                 }
                 if (drawn) {
                     const img = pctx.getImageData(0, 0, 64, 36).data;
@@ -1104,6 +1127,9 @@ class EdgeCdpSession:
                 touchAction: st ? getComputedStyle(st).touchAction : '',
                 surface, sw, sh, meanLuma, nonBlackPct,
                 vidReadyState: vid ? vid.readyState : -1,
+                vidSeeking: vid ? !!vid.seeking : false,
+                vidVis: !!vidVis,
+                cvVis: !!cvVis,
                 vidWidth: vid ? vid.videoWidth : 0,
                 vidHeight: vid ? vid.videoHeight : 0,
                 vidPaused: vid ? vid.paused : true,
@@ -1639,7 +1665,8 @@ def run_all():
         eh.assert_zero_errors("host-ready-dark")
         eh.screenshot(host_dark_path)
         pdec = decode_qr_from_png(host_dark_path)
-        assert pdec["text"] == st0["qr_url"], f"PNG pixel QR mismatch: {pdec['text']!r} != {st0['qr_url']!r}"
+        expected_qr = st0["usb_qr_url"] if st0.get("usb_qr_url") else st0["qr_url"]
+        assert pdec["text"] == expected_qr, f"PNG pixel QR mismatch: {pdec['text']!r} != {expected_qr!r}"
         print(f"    OK: Direct PNG QR decode [host-ready-dark.png] -> V{pdec['version']}-M ({pdec['size']}x{pdec['size']}, mask={pdec['mask']}, RS=0) == {pdec['text']}")
 
         eh.navigate(f"{BASE_URL}/?theme=light#ht={TEST_HOST_TOKEN}", wait_sec=1.0)
@@ -1776,6 +1803,30 @@ def run_all():
         )
         e_lan.assert_zero_errors("lan-static-settle")
         print(f"    OK: REQ-02 crisp RGB static settle verified (surface={p_static['surface']}, nonBlack={p_static['nonBlackPct']}%, luma={p_static['meanLuma']})")
+
+        # Warm-Resume Auto-Mode Motion Check: verify canvas -> warm MSE <video> swaps cleanly with 0 seeking lock / 0 canvas occlusion!
+        anim.set_animate(True)
+        p_resume = None
+        for _ in range(25):
+            time.sleep(0.12)
+            p_resume = e_lan.probe_live_stream()
+            if (p_resume["surface"] == "video" and not p_resume["cvVis"] and not p_resume["vidSeeking"]
+                    and p_resume["vidReadyState"] >= 2 and p_resume["nonBlackPct"] >= 80.0):
+                break
+        assert (p_resume and p_resume["surface"] == "video" and not p_resume["cvVis"]
+                and not p_resume["vidSeeking"] and p_resume["nonBlackPct"] >= 80.0), (
+            f"Warm MSE resume from static settle stalled or stayed occluded by canvas: {p_resume}"
+        )
+        time.sleep(0.45)
+        p_resume2 = e_lan.probe_live_stream()
+        assert (p_resume2["surface"] == "video" and not p_resume2["cvVis"] and not p_resume2["vidSeeking"]
+                and p_resume2["vidCurrentTime"] > p_resume["vidCurrentTime"]
+                and p_resume2["vpqTotal"] > p_resume["vpqTotal"]), (
+            f"Warm MSE video did not advance after resume: before={p_resume} after={p_resume2}"
+        )
+        assert 0 <= p_resume2["mseLagMs"] <= 150, f"Warm MSE resume lag > 150ms: {p_resume2['mseLagMs']} ms"
+        e_lan.assert_zero_errors("lan-warm-resume")
+        print(f"    OK: Warm MSE resume after static settle verified (surface=video, cvVis=False, seeking=False, lag={p_resume2['mseLagMs']} ms, dt={p_resume2['vidCurrentTime']-p_resume['vidCurrentTime']:.2f}s)!")
         results["gate3_real_browser_lan"] = {
             "adb_non_black_pct": adb_probe["nonBlackPct"],
             "explicit_disconnect_ms": round(disc_ms, 1),
@@ -1903,7 +1954,7 @@ def run_all():
         def check_drawer_geometry(vw_label):
             g = e_lan.eval_js("""(() => {
                 const dr = document.getElementById('drawer');
-                const ids = ['bFs','bRot','bTouch','bMode','bAudio','bKb','bClipCopy','clipPaste','bClipSend','bDisc'];
+                const ids = ['bFs','bRot','bTouch','bMode','bAudio','bKb','bFit','bClipCopy','clipPaste','bClipSend','bDisc'];
                 const drRect = dr.getBoundingClientRect();
                 const items = ids.map(id => {
                     const el = document.getElementById(id);
@@ -1952,7 +2003,11 @@ def run_all():
         }))()""")
         assert kb_state["activeId"] == "kbProxy" and kb_state["fontSize"] == "16px" and not kb_state["drawerOpen"], f"REQ-11 Soft-Keyboard check failed: {kb_state}"
 
-        # Multi-Touch gesture disambiguation + pointercancel cleanup + zero stuck VK_CONTROL (REQ-09)
+        # Multi-Touch gesture disambiguation + pointercancel cleanup + zero stuck VK_CONTROL + Desktop icon spacing guard + genuine Win32 InjectTouchInput verification (REQ-09)
+        desk_spacing_before = get_desktop_icon_spacing()
+        st_mt_pre = api("/api/status")
+        pre_touch_ok = st_mt_pre.get("touch_ok", 0)
+        pre_touch_fail = st_mt_pre.get("touch_fail", 0)
         mt_ok = e_lan.eval_js("""(() => {
             const st = document.getElementById('stage');
             const mk = (type, id, x, y) => new PointerEvent(type, {pointerId: id, pointerType: 'touch', clientX: x, clientY: y, isPrimary: id === 1, bubbles: true, cancelable: true});
@@ -1960,25 +2015,35 @@ def run_all():
             st.dispatchEvent(mk('pointerdown', 1, 300, 300));
             st.dispatchEvent(mk('pointermove', 1, 340, 320));
             st.dispatchEvent(mk('pointerup', 1, 340, 320));
-            // 2-finger pinch zoom (triggers atomic 0x10 action=4)
+            // Simultaneous 2-finger pinch (native PT_TOUCH multi-touch)
             st.dispatchEvent(mk('pointerdown', 1, 300, 300));
             st.dispatchEvent(mk('pointerdown', 2, 360, 300));
             st.dispatchEvent(mk('pointermove', 2, 430, 300));
             st.dispatchEvent(mk('pointerup', 1, 300, 300));
             st.dispatchEvent(mk('pointerup', 2, 430, 300));
-            // 2-finger quick tap (right-click)
+            // 2-finger quick tap
             st.dispatchEvent(mk('pointerdown', 3, 300, 300));
             st.dispatchEvent(mk('pointerdown', 4, 340, 300));
             st.dispatchEvent(mk('pointerup', 3, 300, 300));
             st.dispatchEvent(mk('pointerup', 4, 340, 300));
+            // Ctrl+Wheel guard over stage (must never resize desktop icons)
+            st.dispatchEvent(new WheelEvent('wheel', {deltaY: -120, ctrlKey: true, clientX: 320, clientY: 320, bubbles: true, cancelable: true}));
             // pointercancel cleanup
             st.dispatchEvent(mk('pointerdown', 5, 320, 320));
             st.dispatchEvent(mk('pointercancel', 5, 320, 320));
             return true;
         })()""")
-        time.sleep(0.2)
+        time.sleep(0.25)
+        st_mt_post = api("/api/status")
+        touch_ok_delta = st_mt_post.get("touch_ok", 0) - pre_touch_ok
+        touch_fail_delta = st_mt_post.get("touch_fail", 0) - pre_touch_fail
+        touch_last_err = st_mt_post.get("touch_err", 0)
         ctrl_down = (ctypes.windll.user32.GetAsyncKeyState(0x11) & 0x8000) != 0
+        desk_spacing_after = get_desktop_icon_spacing()
         assert mt_ok and not ctrl_down, f"REQ-09 multi-touch failed or VK_CONTROL stuck down! ctrl_down={ctrl_down}"
+        assert touch_ok_delta >= 10, f"Win32 InjectTouchInput did not execute genuinely! touch_ok_delta={touch_ok_delta}"
+        assert touch_fail_delta == 0, f"Win32 InjectTouchInput failed on virtual monitor! fail_delta={touch_fail_delta}, last_err={touch_last_err}"
+        assert desk_spacing_after == desk_spacing_before, f"Desktop icon spacing changed during touch/zoom! {desk_spacing_before} -> {desk_spacing_after}"
 
         # Tablet 768x1024 & Phone 390x844 Zero-Clipping Checks + client-mobile-390.png
         e_lan.set_viewport(768, 1024, dpr=2, mobile=True)
@@ -1991,9 +2056,93 @@ def run_all():
         g390 = check_drawer_geometry("390x844")
         mob390_shot = os.path.join(SHOT_DIR, "client-mobile-390.png")
         e_lan.screenshot(mob390_shot)
-        e_lan.assert_zero_errors("drawer-390-768")
+
+        # Explicit Fit Screen snap test (16:10 -> 1280x800, preserves zero-RESIZE REG-01 invariant on passive resize)
+        e_lan.set_viewport(1280, 800, dpr=1, mobile=False)
+        time.sleep(0.25)
+        e_lan.click_selector("#bFit")
+        fit_disp = None
+        for _ in range(45):
+            st_f = api("/api/status")
+            sl_f = next((s for s in st_f["slots"] if s["connected"]), None)
+            if sl_f:
+                d_f = next((d for d in st_f["displays"] if d["gdi"].lower() == sl_f["gdi"].lower()), None)
+                if d_f and d_f["w"] == 1280 and d_f["h"] == 800:
+                    fit_disp = d_f
+                    break
+            time.sleep(0.15)
+        assert fit_disp is not None, "Fit Screen (#bFit) did not resize virtual display to 1280x800"
+        anim.move_to(fit_disp["x"], fit_disp["y"], fit_disp["w"], fit_disp["h"])
+        time.sleep(0.7)
+        pf = None
+        for _ in range(35):
+            pf = e_lan.probe_live_stream()
+            if pf["surface"] == "video" and pf["vidReadyState"] >= 2 and pf["vidWidth"] == 1280 and pf["vidHeight"] == 800 and pf["nonBlackPct"] >= 80.0:
+                break
+            time.sleep(0.15)
+        assert pf and pf["vidReadyState"] >= 2 and pf["vidWidth"] == 1280 and pf["vidHeight"] == 800 and pf["nonBlackPct"] >= 80.0, f"Fit Screen live stream failed: {pf}"
+        e_lan.assert_zero_errors("drawer-390-768-fit")
+
+        # 4C-2. Mirror Topology (This PC live mirror + zero ghost monitor) -> Restore Extend (1280x800 preserved)
+        if e_lan.eval_js("document.getElementById('drawer').classList.contains('open')"):
+            e_lan.click_selector("#bDrawerClose")
+            time.sleep(0.15)
+        res_mir = api("/api/topology", {"mode": "clone"})
+        assert res_mir.get("ok"), f"Mirror topology API failed: {res_mir}"
+        st_mir = None
+        for _ in range(40):
+            st_c = api("/api/status")
+            sl_c = next((s for s in st_c["slots"] if s["connected"]), None)
+            if st_c.get("topology") == "clone" and len(st_c.get("displays", [])) == 1 and get_win32_monitor_count() == 1 and sl_c and sl_c.get("mirrored") is True:
+                st_mir = st_c
+                break
+            time.sleep(0.15)
+        assert st_mir is not None, f"Mirror topology did not cleanly collapse virtual monitor onto Primary: {api('/api/status')}"
+        prim_disp = next((d for d in st_mir["displays"] if d.get("primary")), st_mir["displays"][0])
+        anim.move_to(prim_disp["x"], prim_disp["y"], prim_disp["w"], prim_disp["h"])
+        time.sleep(0.5)
+        pm = None
+        for _ in range(40):
+            pm = e_lan.probe_live_stream()
+            mir_meta = e_lan.eval_js("({mir: !!isMirrored, w: streamW, h: streamH})")
+            if mir_meta["mir"] and mir_meta["w"] == prim_disp["w"] and mir_meta["h"] == prim_disp["h"] and pm["nonBlackPct"] >= 80.0:
+                break
+            time.sleep(0.15)
+        mir_meta = e_lan.eval_js("({mir: !!isMirrored, w: streamW, h: streamH})")
+        assert mir_meta["mir"] and mir_meta["w"] == prim_disp["w"] and mir_meta["h"] == prim_disp["h"] and pm and pm["nonBlackPct"] >= 80.0, f"Mirror stream failed: {mir_meta} {pm}"
+        e_lan.assert_zero_errors("mirror-mode-live")
+
+        res_ext = api("/api/topology", {"mode": "extend"})
+        assert res_ext.get("ok"), f"Extend restore API failed: {res_ext}"
+        ext_disp = None
+        for _ in range(45):
+            st_e = api("/api/status")
+            sl_e = next((s for s in st_e["slots"] if s["connected"]), None)
+            if st_e.get("topology") == "extend" and get_win32_monitor_count() == 2 and sl_e and sl_e.get("mirrored") is False and sl_e.get("gdi"):
+                d_e = next((d for d in st_e["displays"] if d["gdi"].lower() == sl_e["gdi"].lower()), None)
+                if d_e and d_e["w"] == 1280 and d_e["h"] == 800:
+                    ext_disp = d_e
+                    break
+            time.sleep(0.15)
+        assert ext_disp is not None, f"Mirror -> Extend did not restore 1280x800 virtual display: {api('/api/status')}"
+        anim.move_to(ext_disp["x"], ext_disp["y"], ext_disp["w"], ext_disp["h"])
+        time.sleep(0.6)
+        pe_back = None
+        for _ in range(40):
+            pe_back = e_lan.probe_live_stream()
+            eb_meta = e_lan.eval_js("({mir: !!isMirrored, w: streamW, h: streamH})")
+            if not eb_meta["mir"] and eb_meta["w"] == 1280 and eb_meta["h"] == 800 and pe_back["nonBlackPct"] >= 80.0:
+                break
+            time.sleep(0.15)
+        eb_meta = e_lan.eval_js("({mir: !!isMirrored, w: streamW, h: streamH})")
+        assert not eb_meta["mir"] and eb_meta["w"] == 1280 and eb_meta["h"] == 800 and pe_back and pe_back["nonBlackPct"] >= 80.0, f"Mirror -> Extend stream restore failed: {eb_meta} {pe_back}"
+        e_lan.assert_zero_errors("mirror-to-extend-live")
+        print(f"    OK: Mirror ({prim_disp['w']}x{prim_disp['h']}, 1 monitor, nonBlack={pm['nonBlackPct']}%) -> Extend (1280x800 restored, 2 monitors) verified!")
 
         # Disconnect cleanly
+        if not e_lan.eval_js("document.getElementById('drawer').classList.contains('open')"):
+            e_lan.click_selector("#edgeHandle")
+            time.sleep(0.25)
         e_lan.click_selector("#bDisc")
         anim.stop()
         anim = None
@@ -2003,7 +2152,7 @@ def run_all():
             time.sleep(0.1)
         assert get_win32_monitor_count() == 1, "SudoVDA did not detach after client Disconnect!"
         e_lan.close()
-        print(f"    OK: 4-angle live MSE rotation, drawer 0-clipping (768px & 390px, drRight={g390['drRight']}<=390), plain-HTTP clipboard, soft-keyboard & multi-touch PASSED!")
+        print(f"    OK: 4-angle live MSE rotation, Fit Screen (1280x800), drawer 0-clipping (768px & 390px, drRight={g390['drRight']}<=390), clipboard, keyboard, Win32 multi-touch ({touch_ok_delta} ok, {touch_fail_delta} fail) PASSED!")
 
         # 4D. Non-MSE (< iOS 17.1 Safari) Delta Primary Fallback + Blob Keepalive Check (REQ-01, REQ-06)
         no_mse_preload = "delete window.MediaSource; delete window.ManagedMediaSource; window.MediaSource = undefined; window.ManagedMediaSource = undefined;"
@@ -2036,6 +2185,11 @@ def run_all():
             "plain_http_clipboard_ok": True,
             "soft_keyboard_sync_focus_ok": True,
             "multi_touch_no_stuck_ctrl": True,
+            "win32_touch_ok": touch_ok_delta,
+            "win32_touch_fail": touch_fail_delta,
+            "desktop_icon_spacing_preserved": True,
+            "fit_screen_res": "1280x800",
+            "mirror_roundtrip_ok": True,
             "non_mse_delta_non_black_pct": pd["nonBlackPct"],
         }
 

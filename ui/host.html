@@ -163,7 +163,19 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 .di-name{font-size:12.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .di-sub{font-size:11px;color:var(--t2);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .di-dot{width:6px;height:6px;border-radius:50%;background:var(--green);flex-shrink:0}
+.di-dot.paused{background:var(--amber)}
 
+.sb-disc{
+  width:100%;display:flex;align-items:center;justify-content:space-between;padding:5px 7px;
+  border:none;border-radius:7px;background:transparent;cursor:pointer;color:var(--t2);
+  font-size:10.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;
+  transition:background .12s,color .12s;
+}
+.sb-disc:hover{background:rgba(128,128,136,.10);color:var(--t1)}
+.sb-disc .chev{transition:transform .16s var(--ease)}
+.sb-disc[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.pref-wrap{display:none;margin-top:6px}
+.pref-wrap.open{display:block}
 .pref-list{display:flex;flex-direction:column;gap:8px;padding:0 7px}
 .pref-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px}
 .pref-lbl{font-size:12px;font-weight:500;color:var(--t1)}
@@ -203,6 +215,13 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 .alert.show{display:flex}
 .alert-body{display:flex;align-items:center;gap:8px;min-width:0}
 .alert-body svg{flex-shrink:0;color:var(--amber)}
+
+.tip-bar{
+  display:none;align-items:center;justify-content:space-between;gap:12px;
+  padding:7px 12px;border-radius:9px;background:var(--card);
+  border:1px solid var(--border);font-size:12px;color:var(--t2);
+}
+.tip-bar.show{display:flex}
 
 .pair-banner{display:none;flex-direction:column;gap:8px}
 .pair-banner.show{display:flex}
@@ -266,18 +285,20 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 }
 .qr-frame svg{width:100%;height:100%;display:block}
 .zq-body{min-width:0;flex:1}
+.zq-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .zq-title{font-size:14px;font-weight:600;letter-spacing:-.01em}
-.zq-sub{font-size:12px;color:var(--t2);margin-top:2px}
+.zq-sub{font-size:12px;color:var(--t2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .zq-pin-row{display:flex;align-items:center;gap:8px;margin-top:9px}
 .pin-chip{
   font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:16px;font-weight:600;
   letter-spacing:.22em;padding:3px 8px 3px 10px;border-radius:6px;
   background:var(--ctrl);border:1px solid var(--border-s);font-variant-numeric:tabular-nums;
 }
+.zq-foot{display:flex;align-items:center;gap:8px;margin-top:7px;min-width:0}
 .zq-url{
-  display:inline-block;margin-top:7px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
+  display:inline-block;margin-top:0;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
   font-size:11.5px;color:var(--accent-t);cursor:pointer;text-decoration:none;
-  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
 .zq-url:hover{text-decoration:underline}
 
@@ -305,6 +326,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 .row-link{
   border:none;background:transparent;padding:0;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
   font-size:11.5px;color:var(--accent-t);cursor:pointer;font-variant-numeric:tabular-nums;
+  max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
 .row-link:hover{text-decoration:underline}
 .row-acts{display:flex;align-items:center;gap:6px;flex-shrink:0}
@@ -357,6 +379,27 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 .kv-v{font-size:11.5px;color:var(--t2);text-align:right;font-variant-numeric:tabular-nums}
 .kv-v.link{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--accent-t);cursor:pointer}
 .kv-v.link:hover{text-decoration:underline}
+
+/* Animated Vector USB Setup Guide */
+.usb-anim{
+  width:100%;height:132px;border-radius:10px;background:var(--well);border:1px solid var(--hair);
+  display:flex;align-items:center;justify-content:center;overflow:hidden;margin:12px 0 10px;
+}
+.usb-anim svg{width:100%;height:100%;display:block}
+.ug-steps{list-style:none;display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--t2)}
+.ug-steps li{display:flex;align-items:baseline;gap:8px;line-height:1.4}
+.ug-num{
+  width:17px;height:17px;border-radius:50%;background:var(--ctrl);border:1px solid var(--border-s);
+  color:var(--t1);font-size:10.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;
+}
+@keyframes ugPlug{0%,10%{transform:translateX(-24px);opacity:.4}26%,88%{transform:translateX(0);opacity:1}100%{transform:translateX(-24px);opacity:.4}}
+@keyframes ugTrack{0%,32%{fill:#48484A}46%,90%{fill:#30D158}100%{fill:#48484A}}
+@keyframes ugThumb{0%,32%{transform:translateX(0)}46%,90%{transform:translateX(16px)}100%{transform:translateX(0)}}
+@keyframes ugScreen{0%,48%{opacity:.15}62%,90%{opacity:1}100%{opacity:.15}}
+.ug-plug{animation:ugPlug 4.6s var(--ease) infinite}
+.ug-track{animation:ugTrack 4.6s var(--ease) infinite}
+.ug-thumb{animation:ugThumb 4.6s var(--ease) infinite}
+.ug-screen{animation:ugScreen 4.6s var(--ease) infinite}
 
 .toast{
   position:fixed;bottom:14px;left:50%;transform:translateX(-50%) translateY(10px);
@@ -412,31 +455,36 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
         </div>
 
         <div>
-          <div class="sb-sec-title">Preferences</div>
-          <div class="pref-list">
-            <div class="pref-block">
-              <div class="pref-lbl">Sound Output</div>
-              <div class="seg xs" id="aSeg" role="radiogroup" aria-label="Sound Output">
-                <button class="on" data-a="laptop">PC</button>
-                <button data-a="screen">Screen</button>
-                <button data-a="both">Both</button>
+          <button class="sb-disc" id="bPrefToggle" type="button" aria-expanded="false" aria-controls="prefWrap">
+            <span>Preferences</span>
+            <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+          </button>
+          <div class="pref-wrap" id="prefWrap">
+            <div class="pref-list">
+              <div class="pref-block">
+                <div class="pref-lbl">Sound Output</div>
+                <div class="seg xs" id="aSeg" role="radiogroup" aria-label="Sound Output">
+                  <button class="on" data-a="laptop">PC</button>
+                  <button data-a="screen">Screen</button>
+                  <button data-a="both">Both</button>
+                </div>
+                <div class="pref-sub" id="aNote" style="display:none"></div>
               </div>
-              <div class="pref-sub" id="aNote" style="display:none"></div>
-            </div>
-            <div class="pref-row">
-              <div class="pref-lbl">Window Follow</div>
-              <button class="sw on" id="swFollow" role="switch" aria-checked="true" aria-label="Window Follow"></button>
-            </div>
-            <div class="pref-row">
-              <div class="pref-lbl">Clipboard Sync</div>
-              <button class="sw on" id="swClip" role="switch" aria-checked="true" aria-label="Clipboard Sync"></button>
-            </div>
-            <div class="pref-row">
-              <div>
-                <div class="pref-lbl">Blank PC Screen</div>
-                <div class="pref-sub">Ctrl+Alt+B</div>
+              <div class="pref-row">
+                <div class="pref-lbl">Window Follow</div>
+                <button class="sw on" id="swFollow" role="switch" aria-checked="true" aria-label="Window Follow"></button>
               </div>
-              <button class="btn sm" id="bBlank">Blank</button>
+              <div class="pref-row">
+                <div class="pref-lbl">Clipboard Sync</div>
+                <button class="sw on" id="swClip" role="switch" aria-checked="true" aria-label="Clipboard Sync"></button>
+              </div>
+              <div class="pref-row">
+                <div>
+                  <div class="pref-lbl">Blank PC Screen</div>
+                  <div class="pref-sub">Ctrl+Alt+B</div>
+                </div>
+                <button class="btn sm" id="bBlank">Blank</button>
+              </div>
             </div>
           </div>
         </div>
@@ -464,6 +512,11 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
         <button class="btn sm pri" id="bFixFw">Allow Access</button>
       </div>
 
+      <div class="tip-bar" id="bmTip" role="status">
+        <span>Tip: Open the edge menu on your device to save Second Screen to your Home Screen for one-tap reconnect.</span>
+        <button class="btn sm" id="bBmDismiss">Got it</button>
+      </div>
+
       <section class="pair-banner" id="pairBanner" aria-live="polite"></section>
 
       <section class="well-wrap">
@@ -489,7 +542,13 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
     <div class="qr-sheet-body">
       <div class="qr-lg" id="qrSheetBox"></div>
       <div style="min-width:0;flex:1">
-        <div class="pin-lbl">Room Code</div>
+        <div class="pin-lbl" style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <span>Room Code</span>
+          <div class="seg xs" id="modalQrSeg" style="display:none" role="tablist" aria-label="QR Mode">
+            <button type="button" data-qrmode="usb" role="tab" aria-selected="false">USB</button>
+            <button type="button" data-qrmode="wifi" role="tab" aria-selected="false">Wi-Fi</button>
+          </div>
+        </div>
         <div class="pin-lg" id="pinSheetVal">----</div>
         <div style="display:flex;gap:6px">
           <button class="btn sm" id="bRotPin">New Code</button>
@@ -499,11 +558,48 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
     </div>
     <div class="kv-list">
       <div class="kv"><span class="kv-k">Wi-Fi</span><span class="kv-v link" id="kUrl" tabindex="0">—</span></div>
-      <div class="kv"><span class="kv-k">USB</span><span class="kv-v" id="kUsb">Standby</span></div>
+      <div class="kv"><span class="kv-k">USB Cable</span><div class="row-acts"><span class="kv-v" id="kUsb">Not connected</span><button class="btn sm" id="bModalUsbGuide" type="button">Guide</button></div></div>
       <div class="kv" id="kHsRow" style="display:none"><span class="kv-k">Mobile Hotspot</span><span class="kv-v link" id="kHs" tabindex="0">—</span></div>
       <div class="kv"><span class="kv-k">Smart TV</span><span class="kv-v">Open Wi-Fi address/tv and select Request Access</span></div>
       <div class="kv"><span class="kv-k">Firewall</span><span class="kv-v" id="kFw">Ready</span></div>
     </div>
+  </div>
+</div>
+
+<div class="modal" id="usbGuideModal" role="dialog" aria-modal="true" aria-labelledby="usbGuideTitle">
+  <div class="sheet">
+    <div class="sheet-head">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="sheet-title" id="usbGuideTitle">USB Cable Setup</div>
+        <div class="seg xs" id="ugSeg" role="tablist" aria-label="Device Type">
+          <button type="button" class="on" data-ugos="android" role="tab" aria-selected="true">Android</button>
+          <button type="button" data-ugos="ios" role="tab" aria-selected="false">iPad &amp; iPhone</button>
+        </div>
+      </div>
+      <button class="btn sm" id="bCloseUsbGuide">Done</button>
+    </div>
+    <div class="usb-anim" id="ugAnim">
+      <svg viewBox="0 0 400 120" aria-hidden="true">
+        <rect x="26" y="34" width="76" height="52" rx="7" fill="none" stroke="var(--t2)" stroke-width="1.8"/>
+        <path d="M16 90h96" stroke="var(--t2)" stroke-width="2" stroke-linecap="round"/>
+        <text x="64" y="64" text-anchor="middle" fill="var(--t2)" font-size="11" font-family="sans-serif">PC</text>
+        <g class="ug-plug">
+          <path d="M104 60h56" stroke="var(--accent-t)" stroke-width="2.5" stroke-linecap="round"/>
+          <rect x="158" y="54" width="12" height="12" rx="2.5" fill="var(--accent)"/>
+        </g>
+        <rect x="172" y="16" width="198" height="88" rx="11" fill="var(--card)" stroke="var(--border-s)" stroke-width="1.8"/>
+        <rect x="180" y="24" width="182" height="24" rx="5" fill="var(--ctrl)"/>
+        <text id="ugLabel" x="189" y="40" fill="var(--t1)" font-size="10.5" font-weight="600" font-family="sans-serif">USB tethering</text>
+        <rect class="ug-track" x="322" y="28" width="32" height="16" rx="8" fill="#48484A"/>
+        <circle class="ug-thumb" cx="330" cy="36" r="6" fill="#FFFFFF"/>
+        <g class="ug-screen">
+          <rect x="180" y="54" width="182" height="42" rx="6" fill="var(--accent-bg)" stroke="var(--accent)" stroke-width="1"/>
+          <text x="190" y="72" fill="var(--t1)" font-size="10.5" font-weight="600" font-family="sans-serif">Scan QR or open USB address</text>
+          <text x="190" y="87" fill="var(--accent-t)" font-size="10" font-family="monospace">Add to Home Screen for 1-tap launch</text>
+        </g>
+      </svg>
+    </div>
+    <ol class="ug-steps" id="ugSteps"></ol>
   </div>
 </div>
 
@@ -537,7 +633,7 @@ function escHtml(s){
   return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
-let state=null, selectedKey='primary', diagOpen=false, toastTimer=0, ctrlWsOpen=false, pollTimer=0;
+let state=null, selectedKey='primary', diagOpen=false, toastTimer=0, ctrlWsOpen=false, pollTimer=0, qrMode='auto', hadUsbClient=false, ugOs='android';
 let lastQrUrl='', lastQrSvg='', lastPairsSig='', lastZeroSig='', lastSidebarSig='', lastInspSig='';
 
 function toast(msg){
@@ -669,7 +765,21 @@ function devIcon(form,isPrimary,size=15){
 }
 
 const getLanUrl=d=>(d&&d.url)||(d&&d.lan_ip&&d.port?`http://${d.lan_ip}:${d.port}`:'');
-const getUsbUrl=d=>!d?'':(d.usb_url||(d.adb_usb&&d.port?`http://127.0.0.1:${d.port}/screen`:(d.usb_ip&&d.port?`http://${d.usb_ip}:${d.port}`:'')));
+const getUsbUrl=d=>!d?'':(d.usb_url||(d.usb_ip&&d.port?`http://${d.usb_ip}:${d.port}`:''));
+function getQrState(d){
+  const hasUsbQr=!!(d&&d.usb_qr_url);
+  const hasLan=!!(d&&d.lan_ip&&d.lan_ip!=='127.0.0.1'&&d.qr_url);
+  if(!hasUsbQr&&qrMode==='usb')qrMode='auto';
+  if(!hasLan&&qrMode==='wifi')qrMode='auto';
+  const useUsb=hasUsbQr&&(qrMode==='usb'||qrMode==='auto'||!hasLan);
+  return {
+    useUsb,
+    hasUsbQr,
+    hasLan,
+    qrUrl:useUsb?d.usb_qr_url:((d&&d.qr_url)||''),
+    displayUrl:useUsb?getUsbUrl(d):(hasLan?getLanUrl(d):'')
+  };
+}
 const isUsbTransport=tr=>/^usb/i.test(tr||'');
 const transportLabel=tr=>isUsbTransport(tr)?'USB':'Wi-Fi';
 
@@ -715,7 +825,7 @@ function renderSidebar(d){
   const prim=(d.displays||[]).find(x=>x.primary)||{name:'This PC',w:1920,h:1080};
   const connected=(d.slots||[]).filter(s=>s.connected);
   $('bAdd').disabled=connected.length>=3;
-  const sig=selectedKey+'|'+prim.name+prim.w+prim.h+'|'+connected.map(s=>`${s.slot}:${s.name}:${s.width}x${s.height}:${s.transport}:${s.form}`).join(',');
+  const sig=selectedKey+'|'+prim.name+prim.w+prim.h+'|'+(d.topology||'extend')+'|'+connected.map(s=>`${s.slot}:${s.name}:${s.width}x${s.height}:${s.transport}:${s.form}:${s.standby?1:0}:${s.mirrored?1:0}`).join(',');
   if(sig===lastSidebarSig&&list.children.length>0)return;
   lastSidebarSig=sig;
 
@@ -732,9 +842,9 @@ function renderSidebar(d){
       <span class="di-ico">${devIcon(s.form,false)}</span>
       <span class="di-meta">
         <div class="di-name">${escHtml(s.name)}</div>
-        <div class="di-sub">${s.width}×${s.height} · ${transportLabel(s.transport)}</div>
+        <div class="di-sub">${s.width}×${s.height} · ${transportLabel(s.transport)}${s.standby?' · Paused':(s.mirrored?' · Mirror':'')}</div>
       </span>
-      <span class="di-dot"></span>
+      <span class="di-dot${s.standby?' paused':''}"></span>
     </button>`;
   });
   list.innerHTML=html;
@@ -748,12 +858,16 @@ function renderWell(d){
   (d.slots||[]).forEach(s=>{if(s.connected&&s.gdi)slotMap[s.gdi.toLowerCase()]=s;});
 
   if((d.active_clients||0)===0){
-    const m=displays.find(x=>x.primary)||displays[0], lanUrl=getLanUrl(d), reqPin=!!d.require_pin;
+    const m=displays.find(x=>x.primary)||displays[0], reqPin=!!d.require_pin;
+    const qsObj=getQrState(d);
     const wifiLbl=d.wifi_ssid?(d.wifi_ssid+(d.wifi_band?(' · '+d.wifi_band):'')):'';
     $('arrHint').textContent='Up to 3 extended displays';
-    const zSig=`${m.name}|${m.w}x${m.h}|${d.pin||''}|${reqPin?1:0}|${lanUrl}|${lastQrUrl}|${wifiLbl}`;
+    const zSig=`${m.name}|${m.w}x${m.h}|${d.pin||''}|${reqPin?1:0}|${qsObj.useUsb?1:0}|${qsObj.hasUsbQr?1:0}|${qsObj.hasLan?1:0}|${qsObj.displayUrl}|${lastQrUrl}|${wifiLbl}`;
     if(zSig===lastZeroSig&&well.querySelector('.zero-grid'))return;
     lastZeroSig=zSig;
+    const subHtml=qsObj.useUsb
+      ?'USB tethering ready · no Wi-Fi needed'
+      :(wifiLbl?`Same Wi-Fi: <strong>${escHtml(wifiLbl)}</strong>`:'Scan QR or open in any browser');
     well.innerHTML=`<div class="zero-grid">
       <div class="zero-pc">
         <div class="mon-menubar"></div>
@@ -763,26 +877,42 @@ function renderWell(d){
       <div class="zero-qr-panel">
         <div class="qr-frame">${lastQrSvg}</div>
         <div class="zq-body">
-          <div class="zq-title">Connect a Display</div>
-          <div class="zq-sub">${wifiLbl?`Same Wi-Fi: <strong>${escHtml(wifiLbl)}</strong>`:'Scan QR or open in any browser'}</div>
+          <div class="zq-head">
+            <div class="zq-title">Connect a Display</div>
+            ${(qsObj.hasUsbQr&&qsObj.hasLan)?`<div class="seg xs" role="tablist" aria-label="QR Mode"><button class="${qsObj.useUsb?'on':''}" data-qrmode="usb" role="tab" aria-selected="${qsObj.useUsb?'true':'false'}">USB</button><button class="${!qsObj.useUsb?'on':''}" data-qrmode="wifi" role="tab" aria-selected="${!qsObj.useUsb?'true':'false'}">Wi-Fi</button></div>`:''}
+          </div>
+          <div class="zq-sub">${subHtml}</div>
           <div class="zq-pin-row">
             ${reqPin
               ? `<span class="pin-chip">${escHtml(d.pin||'----')}</span><span style="font-size:11.5px;color:var(--t2)">Room Code</span><button class="btn sm" id="zqRotPin" title="Generate new Room Code">New</button>`
               : `<span class="badge">No Room Code</span>`}
           </div>
-          <a class="zq-url" id="zqUrl" href="#">${escHtml(lanUrl)}</a>
+          <div class="zq-foot">
+            ${qsObj.displayUrl?`<a class="zq-url" id="zqUrl" href="#">${escHtml(qsObj.displayUrl)}</a>`:'<span class="zq-url" style="color:var(--t2);cursor:default">Connect Wi-Fi or USB cable</span>'}
+          </div>
         </div>
       </div>
     </div>`;
     const u=$('zqUrl');
-    if(u)u.onclick=e=>{e.preventDefault();copyText(lanUrl);};
+    if(u)u.onclick=e=>{e.preventDefault();copyText(qsObj.displayUrl);};
     const rp=$('zqRotPin');
     if(rp)rp.onclick=async()=>{toast((await api('/api/security',{require_pin:true,rotate_pin:true})).message);fetchStatus();};
+    well.querySelectorAll('[data-qrmode]').forEach(btn=>{
+      btn.onclick=()=>{
+        qrMode=btn.dataset.qrmode;
+        if(state)applyState(state);
+        try{if(qrMode==='usb'&&!localStorage.getItem('ss_usb_guide_seen')){localStorage.setItem('ss_usb_guide_seen','1');openUsbGuide();}}catch(_){}
+      };
+    });
     return;
   }
 
   lastZeroSig='';
-  $('arrHint').textContent='Drag displays to match your desk';
+  const isClone=(d.topology==='clone');
+  const connList=(d.slots||[]).filter(s=>s.connected);
+  $('arrHint').textContent=isClone
+    ?('Mirroring This PC to '+connList.length+(connList.length===1?' display':' displays'))
+    :'Drag displays to match your desk';
   let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
   displays.forEach(m=>{minX=Math.min(minX,m.x);minY=Math.min(minY,m.y);maxX=Math.max(maxX,m.x+m.w);maxY=Math.max(maxY,m.y+m.h);});
   const pad=16, sw=Math.max(200,well.clientWidth-pad*2), sh=Math.max(120,well.clientHeight-pad*2);
@@ -793,15 +923,17 @@ function renderWell(d){
   well.innerHTML='';
   displays.forEach(m=>{
     const sl=slotMap[(m.gdi||'').toLowerCase()];
-    const key=m.primary?'primary':(sl?('slot:'+sl.slot):'primary');
+    const key=sl?('slot:'+sl.slot):(m.primary?'primary':'primary');
     const div=document.createElement('div');
-    div.className='mon'+(m.primary?'':' ext')+(selectedKey===key?' sel':'');
+    const isExt=!sl?false:(m.primary===false||!!sl);
+    div.className='mon'+(!sl&&m.primary?'':' ext')+(selectedKey===key?' sel':'');
     const bx=Math.round(ox+m.x*scale), by=Math.round(oy+m.y*scale);
     const bw=Math.max(96,Math.round(m.w*scale)), bh=Math.max(58,Math.round(m.h*scale));
     div.style.cssText=`left:${bx}px;top:${by}px;width:${bw}px;height:${bh}px`;
-    div.innerHTML=`${m.primary?'<div class="mon-menubar"></div>':''}<span class="mon-num">${m.num}</span><div class="mon-name">${escHtml(m.name)}</div><div class="mon-res">${m.w} × ${m.h}</div>`;
+    const mirSub=isClone&&m.primary&&!sl?`Mirrored · ${m.w} × ${m.h}`:`${m.w} × ${m.h}`;
+    div.innerHTML=`${!sl&&m.primary?'<div class="mon-menubar"></div>':''}<span class="mon-num">${m.num}</span><div class="mon-name">${escHtml(m.name)}</div><div class="mon-res">${mirSub}</div>`;
 
-    if(m.primary){
+    if(!sl){
       div.onclick=()=>selectDisplay('primary');
     }else{
       div.onpointerdown=ev=>{
@@ -856,7 +988,10 @@ function renderInspector(d){
       </div>
       <div class="row">
         <div class="row-lbl">USB Cable</div>
-        ${usbUrl?`<button class="row-link" data-copy="${escHtml(usbUrl)}">${escHtml(usbUrl)}</button>`:'<span class="row-val">Not connected</span>'}
+        <div class="row-acts">
+          ${usbUrl?`<button class="row-link" data-copy="${escHtml(usbUrl)}">${escHtml(usbUrl)}</button>`:'<span class="row-val">Not connected</span>'}
+          <button class="btn sm" type="button" data-act="usbguide">Setup Guide</button>
+        </div>
       </div>${hsUrl?`
       <div class="row">
         <div class="row-lbl">Mobile Hotspot</div>
@@ -866,9 +1001,9 @@ function renderInspector(d){
   }
 
   const disp=(d.displays||[]).find(x=>x.gdi&&sl.gdi&&x.gdi.toLowerCase()===sl.gdi.toLowerCase());
-  const side=disp?disp.side:'right', orient=sl.orient||0, reqC=sl.req_codec||'auto', isUsb=isUsbTransport(sl.transport);
+  const side=disp?disp.side:'right', orient=sl.orient||0, reqC=sl.req_codec||'auto', isUsb=isUsbTransport(sl.transport), isMir=!!sl.mirrored;
   const qualTxt=String(sl.codec||'').indexOf('H.264')>=0?((sl.dropped||0)+' drops'):('Q'+(sl.abr_q||84)+' · '+(sl.dropped||0)+' drops');
-  const sig=`slot:${sl.slot}|${sl.name}|${sl.form}|${sl.width}x${sl.height}|${sl.fps_target||60}|${sl.transport}|${side}|${orient}|${reqC}|${sl.touch?1:0}`;
+  const sig=`slot:${sl.slot}|${sl.name}|${sl.form}|${sl.width}x${sl.height}|${sl.fps_target||60}|${sl.transport}|${side}|${orient}|${reqC}|${sl.touch?1:0}|${sl.standby?1:0}|${isMir?1:0}`;
   if(sig===lastInspSig&&$('dgSum')){
     $('dgSum').textContent=`${Number(sl.fps||0).toFixed(0)} fps · ${Number(sl.rtt_ms||0).toFixed(1)} ms`;
     $('dgFps').textContent=`${Number(sl.fps||0).toFixed(1)} fps`;
@@ -887,13 +1022,19 @@ function renderInspector(d){
         ${devIcon(sl.form,false)}
         <div style="min-width:0">
           <div class="ch-title">${escHtml(sl.name)}</div>
-          <div class="ch-sub">${sl.width} × ${sl.height} · ${sl.fps_target||60} Hz</div>
+          <div class="ch-sub">${sl.width} × ${sl.height} · ${sl.fps_target||60} Hz${isMir?' · Mirroring PC':''}</div>
         </div>
         <span class="badge${isUsb?' usb':''}">${transportLabel(sl.transport)}</span>
       </div>
-      <button class="btn sm danger" data-act="disc" data-slot="${sl.slot}">Disconnect</button>
+      <div style="display:flex;gap:6px;flex-shrink:0">
+        <button class="btn sm${sl.standby?' pri':''}" data-act="standby" data-slot="${sl.slot}" data-val="${sl.standby?'0':'1'}">${sl.standby?'Extend':'Pause'}</button>
+        <button class="btn sm danger" data-act="disc" data-slot="${sl.slot}">Disconnect</button>
+      </div>
     </div>
-    <div class="row">
+    ${isMir?`<div class="row">
+      <div class="row-lbl">Display Mode</div>
+      <span class="row-val">Mirroring PC — select Extend above to arrange or rotate separately</span>
+    </div>`:`<div class="row">
       <div class="row-lbl">Position</div>
       <div class="row-acts">
         <div class="seg sm">
@@ -913,7 +1054,7 @@ function renderInspector(d){
         <button class="${orient===180?'on':''}" data-act="orient" data-slot="${sl.slot}" data-val="180">180°</button>
         <button class="${orient===270?'on':''}" data-act="orient" data-slot="${sl.slot}" data-val="270">270°</button>
       </div>
-    </div>
+    </div>`}
     <div class="row">
       <div class="row-lbl">Mode</div>
       <div class="seg sm">
@@ -973,10 +1114,20 @@ function applyState(d){
   }
   ensureValidSelection(d);
 
-  if(d.qr_url&&d.qr_url!==lastQrUrl){
-    lastQrUrl=d.qr_url;
-    lastQrSvg=QR.encode(d.qr_url);
+  const qsObj=getQrState(d), targetQr=qsObj.qrUrl||d.qr_url||'';
+  if(targetQr&&targetQr!==lastQrUrl){
+    lastQrUrl=targetQr;
+    lastQrSvg=QR.encode(targetQr);
     $('qrSheetBox').innerHTML=lastQrSvg;
+  }
+  const mSeg=$('modalQrSeg');
+  if(mSeg){
+    mSeg.style.display=(qsObj.hasUsbQr&&qsObj.hasLan)?'inline-grid':'none';
+    mSeg.querySelectorAll('[data-qrmode]').forEach(btn=>{
+      const on=(btn.dataset.qrmode==='usb')===qsObj.useUsb;
+      btn.classList.toggle('on',on);
+      btn.setAttribute('aria-selected',on?'true':'false');
+    });
   }
 
   $('drvAlert').classList.toggle('show',!d.driver_installed);
@@ -985,34 +1136,44 @@ function applyState(d){
   if(fwIssue)$('fwText').textContent=d.firewall_reason||'Windows Firewall is blocking devices on your network from connecting.';
   renderPendingPairs(d);
 
-  const lanUrl=getLanUrl(d), usbUrl=getUsbUrl(d);
-  const hasUsb=!!(d.adb_usb||d.usb_ip||d.usb_url);
+  const lanUrl=qsObj.hasLan?getLanUrl(d):'', usbUrl=getUsbUrl(d);
+  const hasUsb=!!(d.usb_ip||d.usb_url);
   const hasWarn=fwIssue||!d.driver_installed;
+  const primaryCopy=qsObj.useUsb?(usbUrl||lanUrl):(lanUrl||usbUrl||getLanUrl(d));
   $('netDot').className='st-dot'+(hasWarn?' warn':'');
   if((d.active_clients||0)===0){
     $('netIp').textContent=hasWarn?'Setup needed':(hasUsb?'USB Ready':'Ready');
-    $('netRow').title=lanUrl?('Copy '+lanUrl):'Connection details';
+    $('netRow').title=primaryCopy?('Copy '+primaryCopy):'Connection details';
   }else{
     $('netIp').textContent=d.lan_ip&&d.port?((hasUsb?'USB · ':'')+d.lan_ip+':'+d.port):'Connected';
-    $('netRow').title='Copy Wi-Fi address';
+    $('netRow').title=qsObj.useUsb?'Copy USB address':'Copy Wi-Fi address';
   }
-  $('netRow').dataset.copy=lanUrl;
+  $('netRow').dataset.copy=primaryCopy;
 
   $('pinSheetVal').textContent=d.pin||'----';
   $('bPinMode').textContent=d.require_pin?'Code Required':'No Code';
   const wifiTag=d.wifi_ssid?(d.wifi_ssid+(d.wifi_band?(' · '+d.wifi_band):'')):'';
-  $('kUrl').textContent=lanUrl||'—';$('kUrl').dataset.copy=lanUrl;$('kUrl').title=wifiTag?('Wi-Fi: '+wifiTag):'';
+  $('kUrl').textContent=lanUrl||'Not connected';$('kUrl').dataset.copy=lanUrl;$('kUrl').title=wifiTag?('Wi-Fi: '+wifiTag):'';
+  $('kUrl').className='kv-v'+(lanUrl?' link':'');
   $('kUsb').textContent=usbUrl||'Not connected';
   $('kUsb').className='kv-v'+(usbUrl?' link':'');$('kUsb').dataset.copy=usbUrl;
   const hsUrl=d.hotspot_url||'';
   $('kHsRow').style.display=hsUrl?'':'none';
   $('kHs').textContent=hsUrl||'—';$('kHs').dataset.copy=hsUrl;
-  $('kFw').textContent=fwIssue?(d.network_public?'Public Wi-Fi — switch to Private':'Blocked — Allow Access'):'Ready';
+  $('kFw').textContent=fwIssue?(d.usb_network_public&&!d.network_public?'USB Public — Allow Access':(d.network_public?'Public Wi-Fi — switch to Private':'Blocked — Allow Access')):'Ready';
   $('kFw').style.color=fwIssue?'var(--amber)':'var(--green)';
   $('kFw').style.cursor=fwIssue?'pointer':'default';
   $('kFw').onclick=fwIssue?(()=>$('bFixFw').click()):null;
 
   const hasClients=(d.active_clients||0)>0;
+  const nowUsbClient=(d.slots||[]).some(s=>s.connected&&isUsbTransport(s.transport));
+  if(hadUsbClient&&!hasClients){
+    toast('USB display disconnected. Reopen your saved Home Screen shortcut next time.');
+  }
+  hadUsbClient=nowUsbClient;
+  let showBmTip=false;
+  try{showBmTip=hasClients&&!localStorage.getItem('ss_bm_tip_ok')&&qs.get('telem')!=='1';}catch(_){}
+  $('bmTip').classList.toggle('show',showBmTip);
   qa('#topoSeg button').forEach(b=>{
     const on=b.dataset.t===d.topology;
     b.classList.toggle('on',on);
@@ -1042,6 +1203,51 @@ async function fetchStatus(){try{const d=await api('/api/status');if(d&&d.port)a
 const openQr=()=>$('qrModal').classList.add('open');
 const closeQr=()=>$('qrModal').classList.remove('open');
 
+function renderUsbGuide(){
+  const isIos=ugOs==='ios';
+  qa('#ugSeg [data-ugos]').forEach(b=>{
+    const on=b.dataset.ugos===ugOs;
+    b.classList.toggle('on',on);
+    b.setAttribute('aria-selected',on?'true':'false');
+  });
+  $('ugLabel').textContent=isIos?'Personal Hotspot':'USB tethering';
+  const steps=isIos
+    ?[
+      'Plug your USB cable into your PC and iPad or iPhone, then tap Trust.',
+      'Open Settings -> Personal Hotspot (or Cellular) and turn Allow Others to Join ON.',
+      'Scan the USB QR code above with Camera (or open the USB address), then tap Share -> Add to Home Screen.'
+    ]
+    :[
+      'Plug your USB cable into your PC and Android tablet or phone.',
+      'Open Settings -> Network & internet (or Connection & sharing) and turn USB tethering ON.',
+      'Scan the USB QR code in Chrome (or enter the USB address), then save via Chrome menu -> Add to Home screen.'
+    ];
+  $('ugSteps').innerHTML=steps.map((s,i)=>`<li><span class="ug-num">${i+1}</span><span>${escHtml(s)}</span></li>`).join('');
+}
+function openUsbGuide(){
+  renderUsbGuide();
+  $('usbGuideModal').classList.add('open');
+}
+function closeUsbGuide(){
+  $('usbGuideModal').classList.remove('open');
+}
+
+$('bPrefToggle').onclick=()=>{
+  const isOpen=$('prefWrap').classList.toggle('open');
+  $('bPrefToggle').setAttribute('aria-expanded',isOpen?'true':'false');
+  try{localStorage.setItem('ss_prefs_open',isOpen?'1':'0');}catch(_){}
+};
+try{
+  if(localStorage.getItem('ss_prefs_open')==='1'){
+    $('prefWrap').classList.add('open');
+    $('bPrefToggle').setAttribute('aria-expanded','true');
+  }
+}catch(_){}
+$('bBmDismiss').onclick=()=>{
+  $('bmTip').classList.remove('show');
+  try{localStorage.setItem('ss_bm_tip_ok','1');}catch(_){}
+};
+
 $('dispList').onclick=e=>{const b=e.target.closest('[data-sel]');if(b)selectDisplay(b.dataset.sel);};
 $('pairBanner').onclick=async e=>{
   const btn=e.target.closest('[data-pair-id]');if(!btn)return;
@@ -1066,18 +1272,53 @@ $('inspector').onclick=async e=>{
   else if(act==='orient'){toast((await api('/api/rotate',{slot,degrees:parseInt(actEl.dataset.val,10)})).message);fetchStatus();}
   else if(act==='codec'){toast((await api('/api/slot/codec',{slot,codec:actEl.dataset.val})).message);fetchStatus();}
   else if(act==='touch'){toast((await api('/api/slot/touch',{slot,enabled:actEl.dataset.val==='1'})).message);fetchStatus();}
+  else if(act==='standby'){toast((await api('/api/slot/standby',{slot,standby:actEl.dataset.val==='1'})).message);fetchStatus();}
   else if(act==='disc'){toast((await api('/api/slot/disconnect',{slot})).message);fetchStatus();}
+  else if(act==='usbguide'){openUsbGuide();}
 };
 
 $('bAdd').onclick=openQr;
 $('netRow').onclick=()=>{const t=$('netRow').dataset.copy||'';if(t)copyText(t);else openQr();};
 $('bCloseQr').onclick=closeQr;
 $('qrModal').onclick=e=>{if(e.target===$('qrModal'))closeQr();};
-addEventListener('keydown',e=>{if(e.key==='Escape'&&$('qrModal').classList.contains('open'))closeQr();});
+qa('#modalQrSeg [data-qrmode]').forEach(btn=>{
+  btn.onclick=()=>{
+    qrMode=btn.dataset.qrmode;
+    if(state)applyState(state);
+    try{if(qrMode==='usb'&&!localStorage.getItem('ss_usb_guide_seen')){localStorage.setItem('ss_usb_guide_seen','1');openUsbGuide();}}catch(_){}
+  };
+});
+$('bModalUsbGuide').onclick=openUsbGuide;
+$('bCloseUsbGuide').onclick=closeUsbGuide;
+$('usbGuideModal').onclick=e=>{if(e.target===$('usbGuideModal'))closeUsbGuide();};
+qa('#ugSeg [data-ugos]').forEach(btn=>{
+  btn.onclick=()=>{ugOs=btn.dataset.ugos;renderUsbGuide();};
+});
+addEventListener('keydown',e=>{
+  if(e.key==='Escape'){
+    if($('usbGuideModal').classList.contains('open'))closeUsbGuide();
+    else if($('qrModal').classList.contains('open'))closeQr();
+  }
+});
 
 $('bIdentify').onclick=async()=>toast((await api('/api/identify',{})).message);
 $('bInstallDrv').onclick=async()=>{toast('Approve the Windows prompt to install the driver.');const r=await api('/api/driver/install',{});toast(r.message);fetchStatus();};
-$('bFixFw').onclick=async()=>{toast('Approve the Windows prompt to allow network access.');const r=await api('/api/firewall/fix',{});toast(r.message);fetchStatus();};
+$('bFixFw').onclick=async()=>{
+  const btn=$('bFixFw');
+  if(btn.disabled)return;
+  const origTxt=btn.textContent;
+  btn.disabled=true;
+  btn.textContent='Applying…';
+  try{
+    toast('Approve the Windows prompt to allow network access.');
+    const r=await api('/api/firewall/fix',{});
+    if(r&&r.message)toast(r.message);
+    await fetchStatus();
+  }finally{
+    btn.disabled=false;
+    btn.textContent=origTxt;
+  }
+};
 $('bBlank').onclick=async()=>toast((await api('/api/blank',{})).message);
 $('bRotPin').onclick=async()=>{toast((await api('/api/security',{require_pin:true,rotate_pin:true})).message);fetchStatus();};
 $('bPinMode').onclick=async()=>{toast((await api('/api/security',{require_pin:!(state&&state.require_pin)})).message);fetchStatus();};
@@ -1104,10 +1345,15 @@ function setTheme(next,persist){
 $('bTheme').onclick=()=>setTheme(document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark',true);
 try{const st=localStorage.getItem('ss_theme');if(st==='light'||st==='dark')setTheme(st,false);}catch(_){}
 
+let topoBusy=false;
 qa('#topoSeg button').forEach(b=>b.onclick=async()=>{
-  qa('#topoSeg button').forEach(x=>{x.classList.remove('on');x.setAttribute('aria-selected','false');});
-  b.classList.add('on');b.setAttribute('aria-selected','true');
-  toast((await api('/api/topology',{mode:b.dataset.t})).message);
+  if(topoBusy)return;
+  topoBusy=true;
+  try{
+    const r=await api('/api/topology',{mode:b.dataset.t});
+    toast(r.message);
+    await fetchStatus();
+  }finally{topoBusy=false;}
 });
 qa('#aSeg button').forEach(b=>b.onclick=async()=>{
   qa('#aSeg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');

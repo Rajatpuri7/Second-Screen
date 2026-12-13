@@ -4,6 +4,7 @@
   "description": "Extend your Windows PC onto any tablet, iPad, phone, or TV",
   "start_url": "/screen",
   "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
   "orientation": "any",
   "background_color": "#111113",
   "theme_color": "#0A84FF",
